@@ -2,34 +2,20 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\BelongsToInstitution;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['institution_id', 'name', 'code', 'starts_on', 'registration_starts_on', 'registration_ends_on', 'ends_on', 'description', 'status', 'is_current', 'archived_at'])]
 class AcademicSession extends Model
 {
-    use BelongsToInstitution;
+    protected $fillable = ['institution_id', 'name', 'start_date', 'end_date', 'is_current', 'status'];
 
     protected function casts(): array
     {
-        return [
-            'starts_on' => 'date',
-            'registration_starts_on' => 'date',
-            'registration_ends_on' => 'date',
-            'ends_on' => 'date',
-            'is_current' => 'boolean',
-            'archived_at' => 'datetime',
-        ];
+        return ['start_date' => 'date', 'end_date' => 'date', 'is_current' => 'boolean'];
     }
 
-    public function studentEnrollments(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function students(): HasMany
     {
-        return $this->hasMany(StudentEnrollment::class);
-    }
-
-    public function schoolClasses(): \Illuminate\Database\Eloquent\Relations\HasMany
-    {
-        return $this->hasMany(SchoolClass::class);
+        return $this->hasMany(Student::class);
     }
 }
