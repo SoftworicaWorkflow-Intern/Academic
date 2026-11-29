@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\AcademicRecordController;
+use App\Http\Controllers\Api\Admin\InstitutionUserController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\FeeController;
 use App\Http\Controllers\Api\FinanceController;
 use App\Http\Controllers\Api\InstitutionController;
@@ -53,7 +55,19 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/institutions', [InstitutionController::class, 'index'])->middleware('permission:platform.institutions.view')->name('api.admin.institutions.index');
             Route::post('/institutions', [InstitutionController::class, 'store'])->middleware('permission:platform.institutions.create')->name('api.admin.institutions.store');
             Route::get('/institutions/{institution}', [InstitutionController::class, 'show'])->middleware('permission:platform.institutions.view')->name('api.admin.institutions.show');
+            Route::match(['put', 'patch'], '/institutions/{institution}', [InstitutionController::class, 'update'])->middleware('permission:platform.institutions.edit')->name('api.admin.institutions.update');
             Route::patch('/institutions/{institution}/status', [InstitutionController::class, 'updateStatus'])->middleware('permission:platform.institutions.edit')->name('api.admin.institutions.status');
+            Route::post('/institutions/{institution}/logo', [InstitutionController::class, 'uploadLogo'])->middleware('permission:platform.institutions.edit')->whereNumber('institution');
+            Route::get('/institutions/{institution}/logo', [InstitutionController::class, 'logo'])->middleware('permission:platform.institutions.view')->whereNumber('institution');
+            Route::post('/institution-categories', [InstitutionController::class, 'storeCategory'])->middleware('permission:platform.institutions.create');
+            Route::match(['put', 'patch'], '/institution-categories/{category}', [InstitutionController::class, 'updateCategory'])->middleware('permission:platform.institutions.edit')->whereNumber('category');
+            Route::delete('/institution-categories/{category}', [InstitutionController::class, 'destroyCategory'])->middleware('permission:platform.institutions.edit')->whereNumber('category');
+            Route::get('/institution-roles', [InstitutionUserController::class, 'roles'])->middleware('permission:platform.users.view');
+            Route::get('/institution-users', [InstitutionUserController::class, 'index'])->middleware('permission:platform.users.view');
+            Route::post('/institution-users', [InstitutionUserController::class, 'store'])->middleware('permission:platform.institutions.edit');
+            Route::match(['put', 'patch'], '/institution-users/{user}', [InstitutionUserController::class, 'update'])->middleware('permission:platform.institutions.edit')->whereNumber('user');
+            Route::patch('/institution-users/{user}/status', [InstitutionUserController::class, 'updateStatus'])->middleware('permission:platform.institutions.edit')->whereNumber('user');
+            Route::post('/institution-users/{user}/password', [InstitutionUserController::class, 'resetPassword'])->middleware('permission:platform.institutions.edit')->whereNumber('user');
         });
 
     Route::prefix('institution')
@@ -222,7 +236,18 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 Route::patch('/invoices/{invoice}', [FinanceController::class, 'updateInvoice'])->whereNumber('invoice');
                 Route::post('/invoices/{invoice}/cancel', [FinanceController::class, 'cancelInvoice'])->whereNumber('invoice');
                 Route::get('/ledger', [WorkspaceController::class, 'ledger']);
-                Route::post('/expenses', [WorkspaceController::class, 'storeExpense']);
+                Route::get('/expenses/summary', [ExpenseController::class, 'summary']);
+                Route::get('/expenses/categories', [ExpenseController::class, 'categories']);
+                Route::get('/expenses/reports', [ExpenseController::class, 'reports']);
+                Route::get('/expenses/export', [ExpenseController::class, 'export']);
+                Route::get('/expenses', [ExpenseController::class, 'index']);
+                Route::post('/expenses', [ExpenseController::class, 'store']);
+                Route::get('/expenses/{expense}', [ExpenseController::class, 'show'])->whereNumber('expense');
+                Route::match(['put', 'patch', 'post'], '/expenses/{expense}', [ExpenseController::class, 'update'])->whereNumber('expense');
+                Route::post('/expenses/{expense}/approve', [ExpenseController::class, 'approve'])->whereNumber('expense');
+                Route::post('/expenses/{expense}/reject', [ExpenseController::class, 'reject'])->whereNumber('expense');
+                Route::post('/expenses/{expense}/pay', [ExpenseController::class, 'pay'])->whereNumber('expense');
+                Route::get('/expenses/{expense}/receipt', [ExpenseController::class, 'receipt'])->whereNumber('expense');
                 Route::post('/payments/{payment}/verify', [FinanceController::class, 'verifyPayment'])->whereNumber('payment');
                 Route::post('/payments/{payment}/reverse', [FinanceController::class, 'reversePayment'])->whereNumber('payment');
             });

@@ -519,7 +519,9 @@ function formatActivitySubject(subjectType: string | null, subjectId: number | n
 }
 
 function summarize(row: Record<string, unknown>): string {
-    const name = row.name ?? row.action ?? row.module ?? row.type ?? row.receipt_number ?? row.number;
+    const student = row.student as { first_name?: string; last_name?: string } | undefined;
+    const studentName = student ? `${student.first_name ?? ''} ${student.last_name ?? ''}`.trim() : undefined;
+    const name = studentName || row.name || row.attended_on || row.action || row.module || row.type || row.receipt_number || row.number;
     const extra = row.email ?? row.status ?? row.total ?? row.expires_on ?? row.description;
 
     return [name, extra].filter((value) => value !== undefined && value !== null).map(String).join(' · ');

@@ -6,6 +6,7 @@ use Database\Factories\InstitutionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -13,13 +14,18 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'name',
     'institution_code',
     'type',
+    'institution_category_id',
+    'logo_path',
     'registration_number',
     'email',
     'phone',
     'website',
+    'principal_name',
     'province',
     'district',
     'municipality',
+    'city',
+    'country',
     'ward',
     'address',
     'currency',
@@ -29,6 +35,14 @@ class Institution extends Model
 {
     /** @use HasFactory<InstitutionFactory> */
     use HasFactory;
+
+    /**
+     * @return BelongsTo<InstitutionCategory, $this>
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(InstitutionCategory::class, 'institution_category_id');
+    }
 
     /**
      * @return HasMany<User, $this>

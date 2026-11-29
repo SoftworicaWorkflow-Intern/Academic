@@ -66,6 +66,11 @@ const platformNav: NavGroup[] = [
         { label: 'Institution Users', to: '/admin/users', permission: 'platform.users.view' },
         { label: 'Institution Categories', to: '/admin/institution-categories', permission: 'platform.institutions.view' },
     ] },
+    { label: 'Subscription Management', icon: Wallet, items: [
+        { label: 'Plans', to: '/admin/plans', permission: 'platform.configuration.view' },
+        { label: 'Subscriptions', to: '/admin/subscriptions', permission: 'platform.subscriptions.view' },
+        { label: 'Expiring Subscriptions', to: '/admin/subscriptions/expiring', permission: 'platform.subscriptions.view' },
+    ] },
     { label: 'System Management', icon: Settings, items: [
         { label: 'Module Management', to: '/admin/modules', permission: 'platform.modules.view' },
         { label: 'Roles & Permissions', to: '/admin/roles', permission: 'platform.roles.view' },
@@ -106,6 +111,7 @@ const institutionNav: NavGroup[] = [
         { label: 'Payments', to: '/payments', any: ['finance.view', 'finance.manage', 'finance.collect'] },
         { label: 'Fee Collection', to: '/fee-collection', any: ['finance.view', 'finance.manage', 'finance.collect'] },
         { label: 'Outstanding Fees', to: '/outstanding-fees', any: ['finance.view', 'finance.manage', 'finance.collect'] },
+        { label: 'Expenses', to: '/expenses', permission: 'finance.manage' },
         { label: 'Financial Reports', to: '/financial-reports', any: ['finance.view', 'finance.manage'] },
     ] },
     { label: 'Communication', icon: Bell, items: [
@@ -171,9 +177,9 @@ function Shell({
         .filter((group) => group.items.length > 0);
 
     return (
-        <div className={`flex h-full min-h-0 flex-col bg-[#f4f6f8] text-slate-900 lg:grid lg:overflow-hidden lg:grid-rows-[minmax(0,1fr)] ${collapsed ? 'lg:grid-cols-[76px_minmax(0,1fr)]' : 'lg:grid-cols-[272px_minmax(0,1fr)]'}`}>
+        <div className={`flex min-h-screen flex-col bg-[#f4f6f8] text-slate-900 lg:grid lg:grid-rows-[minmax(0,1fr)] ${collapsed ? 'lg:grid-cols-[76px_minmax(0,1fr)]' : 'lg:grid-cols-[272px_minmax(0,1fr)]'}`}>
             {open && <button className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden" aria-label="Close navigation" onClick={() => setOpen(false)} />}
-            <aside className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-slate-200 bg-[#f7f8fa] transition-transform lg:static lg:h-full lg:w-auto lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+            <aside className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-slate-200 bg-[#f7f8fa] transition-transform lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
                 <div className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white"><GraduationCap className="size-4" /></span>
                     {!collapsed && (
@@ -195,7 +201,7 @@ function Shell({
                 </div>}
                 <AppSidebar groups={filtered} collapsed={collapsed} onNavigate={() => setOpen(false)} />
             </aside>
-            <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain">
+            <div className="flex min-h-screen min-w-0 flex-1 flex-col">
                 <TopNavbar user={user} onOpenMenu={() => setOpen(true)} onLogout={logout} />
                 <motion.main initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 sm:px-6">
                     {children}
@@ -459,18 +465,23 @@ interface InstitutionRow {
 export function InstitutionList() {
     const [rows, setRows] = useState<InstitutionRow[]>([]);
     const [error, setError] = useState<string | null>(null);
+    const [open, setOpen] = useState(false);
 
-    useEffect(() => {
+    function load() {
         api.get<{ data: InstitutionRow[] }>('/api/admin/institutions')
             .then(({ data }) => setRows(data.data))
             .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load institutions.')));
+    }
+
+    useEffect(() => {
+        load();
     }, []);
 
     return (
         <>
-            <div className="mb-6 flex items-center justify-between">
+            <div className="mb-6 flex items-center justify-between gap-4">
                 <PageTitle title="Institutions" detail="Each institution keeps its own academic and finance records." />
-                <Link to="/admin/institutions/create" className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white">Add</Link>
+                <button type="button" onClick={() => setOpen(true)} className="h-12 shrink-0 rounded-xl bg-blue-700 px-6 text-base font-semibold text-white hover:bg-blue-800">Add institution</button>
             </div>
             {error && <p className="text-sm text-rose-700">{error}</p>}
             <Panel>
@@ -491,6 +502,7 @@ export function InstitutionList() {
                     </table>
                 </div>
             </Panel>
+            {open && <InstitutionForm onClose={() => setOpen(false)} onCreated={() => { setOpen(false); load(); }} />}
         </>
     );
 }
@@ -522,6 +534,12 @@ interface AdminSubscriptionPage {
 
 export function InstitutionCreate() {
     const navigate = useNavigate();
+    const returnToInstitutions = () => navigate('/admin/institutions');
+
+    return <InstitutionForm onClose={returnToInstitutions} onCreated={returnToInstitutions} />;
+}
+
+function InstitutionForm({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
     const [plans, setPlans] = useState<Plan[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
@@ -538,11 +556,11 @@ export function InstitutionCreate() {
         const payload = Object.fromEntries(form.entries());
 
         try {
-            const { data } = await api.post<{ data: InstitutionRow }>('/api/admin/institutions', {
+            await api.post('/api/admin/institutions', {
                 ...payload,
                 subscription_plan_id: Number(payload.subscription_plan_id),
             });
-            navigate(`/admin/institutions/${data.data.id}`);
+            onCreated();
         } catch (reason: unknown) {
             setError(getErrorMessage(reason, 'Unable to create the institution.'));
         } finally {
@@ -551,11 +569,17 @@ export function InstitutionCreate() {
     }
 
     return (
-        <>
-            <PageTitle title="Add institution" detail="Creates the campus, its administrator, subscription, and ledger accounts together." />
-            <Panel>
-                {error && <p className="mb-4 text-sm text-rose-700">{error}</p>}
-                <form onSubmit={submit} className="grid gap-4 md:grid-cols-2">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 sm:items-center">
+            <form onSubmit={submit} className="w-full max-w-3xl rounded-2xl bg-white shadow-2xl">
+                <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                    <div>
+                        <h2 className="text-lg font-semibold text-slate-900">Add institution</h2>
+                        <p className="text-sm text-slate-500">Creates the campus, its administrator, subscription, and ledger accounts.</p>
+                    </div>
+                    <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Close"><X className="size-5" /></button>
+                </div>
+                <div className="grid max-h-[70vh] gap-4 overflow-y-auto px-5 py-4 md:grid-cols-2">
+                    {error && <p className="text-sm text-rose-700 md:col-span-2">{error}</p>}
                     <Field label="Institution name"><input name="name" required className={inputClass} /></Field>
                     <Field label="Type">
                         <select name="type" className={inputClass} defaultValue="school">
@@ -579,12 +603,13 @@ export function InstitutionCreate() {
                     </Field>
                     <Field label="Starts"><input name="starts_on" type="date" required className={inputClass} /></Field>
                     <Field label="Expires"><input name="expires_on" type="date" required className={inputClass} /></Field>
-                    <div className="md:col-span-2">
-                        <button disabled={submitting} className="h-11 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white disabled:opacity-60">{submitting ? 'Creating…' : 'Create institution'}</button>
-                    </div>
-                </form>
-            </Panel>
-        </>
+                </div>
+                <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
+                    <button type="button" onClick={onClose} className="h-11 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700">Cancel</button>
+                    <button disabled={submitting} className="h-11 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white disabled:opacity-60">{submitting ? 'Creating…' : 'Create institution'}</button>
+                </div>
+            </form>
+        </div>
     );
 }
 
@@ -1090,25 +1115,51 @@ export function AcademicsPage() {
     );
 }
 
+interface AttendanceRow {
+    id: number;
+    attended_on: string;
+    status: string;
+    student?: { first_name: string; last_name: string; admission_number: string } | null;
+}
+
 export function AttendancePage() {
     const [students, setStudents] = useState<StudentRow[]>([]);
+    const [records, setRecords] = useState<AttendanceRow[]>([]);
     const [message, setMessage] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    function loadRecords() {
+        api.get<{ data: AttendanceRow[] }>('/api/institution/attendance')
+            .then(({ data }) => setRecords(data.data ?? []))
+            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load attendance.')));
+    }
 
     useEffect(() => {
-        api.get<{ data: StudentRow[] }>('/api/institution/students').then(({ data }) => setStudents(data.data));
+        api.get<{ data: StudentRow[] }>('/api/institution/students?per_page=100')
+            .then(({ data }) => setStudents(data.data ?? []))
+            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load students.')));
+        loadRecords();
     }, []);
 
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        setError(null);
         const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
-        await api.post('/api/institution/attendance', { ...payload, student_id: Number(payload.student_id) });
-        setMessage('Attendance saved.');
+        try {
+            await api.post('/api/institution/attendance', { ...payload, student_id: Number(payload.student_id) });
+            setMessage('Attendance saved.');
+            loadRecords();
+        } catch (reason: unknown) {
+            setMessage(null);
+            setError(getErrorMessage(reason, 'Unable to save attendance.'));
+        }
     }
 
     return (
         <>
             <PageTitle title="Student attendance" detail="One record per student per day. Saving again updates that day." />
             {message && <p className="mb-3 text-sm text-emerald-700">{message}</p>}
+            {error && <p className="mb-3 text-sm text-rose-700">{error}</p>}
             <Panel>
                 <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
                     <select name="student_id" required className={inputClass}>
@@ -1124,6 +1175,26 @@ export function AttendancePage() {
                     <button className="h-11 rounded-xl bg-blue-700 text-sm font-semibold text-white">Save</button>
                 </form>
             </Panel>
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-slate-500">
+                        <tr>
+                            {['Student', 'Admission number', 'Date', 'Status'].map((heading) => <th key={heading} className="px-4 py-3 font-medium">{heading}</th>)}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {records.map((record) => (
+                            <tr key={record.id} className="border-t border-slate-100">
+                                <td className="px-4 py-3">{record.student ? `${record.student.first_name} ${record.student.last_name}` : '—'}</td>
+                                <td className="px-4 py-3">{record.student?.admission_number ?? '—'}</td>
+                                <td className="px-4 py-3">{record.attended_on?.slice(0, 10)}</td>
+                                <td className="px-4 py-3 capitalize">{record.status}</td>
+                            </tr>
+                        ))}
+                        {records.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">No attendance saved yet.</td></tr>}
+                    </tbody>
+                </table>
+            </div>
         </>
     );
 }

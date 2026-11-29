@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\ClassSubject;
 use App\Models\Examination;
+use App\Models\ExpenseCategory;
 use App\Models\Institution;
 use App\Models\Invoice;
+use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
 use App\Models\Payment;
 use App\Models\SchoolClass;
@@ -56,6 +58,39 @@ class AcademicFinanceTest extends TestCase
             'login' => $campus['user']->email,
             'password' => 'password',
         ])->assertOk()->assertJsonPath('user.redirect_to', '/accountant/dashboard');
+    }
+
+    public function test_expense_stays_inside_the_institution_until_it_is_approved_and_paid(): void
+    {
+        $first = $this->campus('institution-admin');
+        $second = $this->campus('institution-admin');
+        Sanctum::actingAs($first['user']);
+
+        $this->getJson('/api/institution/expenses/categories')->assertOk();
+        $category = ExpenseCategory::query()->firstOrFail();
+
+        $created = $this->postJson('/api/institution/expenses', [
+            'title' => 'Electricity bill',
+            'expense_category_id' => $category->id,
+            'amount' => 1500,
+            'spent_on' => now()->toDateString(),
+            'payment_method' => 'bank',
+            'vendor' => 'Nepal Electricity',
+        ])->assertCreated()->json('data');
+
+        $this->assertSame('pending', $created['status']);
+        $this->assertSame(0, JournalEntry::query()->where('reference', $created['number'])->count());
+
+        Sanctum::actingAs($second['user']);
+        $this->getJson('/api/institution/expenses/'.$created['id'])->assertNotFound();
+
+        Sanctum::actingAs($first['user']);
+        $this->postJson('/api/institution/expenses/'.$created['id'].'/pay')->assertStatus(422);
+        $this->postJson('/api/institution/expenses/'.$created['id'].'/approve')->assertOk();
+        $this->postJson('/api/institution/expenses/'.$created['id'].'/pay')->assertOk()
+            ->assertJsonPath('data.status', 'paid');
+
+        $this->assertSame(1, JournalEntry::query()->where('reference', $created['number'])->count());
     }
 
     public function test_refund_reverses_a_posted_receipt_and_marks_stay_inside_the_institution(): void

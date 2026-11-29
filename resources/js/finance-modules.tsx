@@ -11,6 +11,7 @@ import {
     Eye,
     FileText,
     Mail,
+    MoreHorizontal,
     Pencil,
     Plus,
     Printer,
@@ -551,6 +552,7 @@ export function InvoicesPage() {
     const [cancelTarget, setCancelTarget] = useState<InvoiceRow | null>(null);
     const [cancelReason, setCancelReason] = useState('');
     const [printing, setPrinting] = useState<InvoiceRow | null>(null);
+    const [rowMenu, setRowMenu] = useState<number | null>(null);
     const { user } = useWorkspaceAuth();
     const canManage = user?.permissions.includes('finance.manage') ?? false;
 
@@ -666,14 +668,21 @@ export function InvoicesPage() {
                                                 <td className="px-4 py-3.5"><p className="text-slate-700">{money(invoice.paid_amount)} paid</p><p className="text-xs font-semibold text-amber-700">{money(invoice.balance_due)} due</p></td>
                                                 <td className="px-4 py-3.5 text-slate-600">{invoice.due_on}</td>
                                                 <td className="px-4 py-3.5"><StatusBadge status={invoice.display_status} /></td>
-                                                <td className="px-4 py-3.5"><div className="flex justify-end gap-1">
-                                                    <button type="button" onClick={() => void openDetail(invoice)} title="View invoice" className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700"><Eye className="size-4" /></button>
-                                                    <button type="button" onClick={() => setPrinting(invoice)} title="Print or save as PDF" className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700"><Printer className="size-4" /></button>
-                                                    {canManage && invoice.paid_amount === 0 && invoice.display_status !== 'cancelled' && <>
-                                                        <button type="button" onClick={() => setEditing(invoice)} title="Edit invoice" className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700"><Pencil className="size-4" /></button>
-                                                        <button type="button" onClick={() => setCancelTarget(invoice)} title="Cancel invoice" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700"><X className="size-4" /></button>
-                                                    </>}
-                                                </div></td>
+                                                <td className="relative px-4 py-3.5 text-right">
+                                                    <button type="button" aria-label="Invoice actions" onClick={() => setRowMenu(rowMenu === invoice.id ? null : invoice.id)} className="rounded-lg p-2 hover:bg-slate-100"><MoreHorizontal className="size-4" /></button>
+                                                    {rowMenu === invoice.id && (
+                                                        <div className="absolute right-4 z-10 w-40 rounded-xl border border-slate-200 bg-white p-1 text-left shadow-lg">
+                                                            <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { void openDetail(invoice); setRowMenu(null); }}>View</button>
+                                                            <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { setPrinting(invoice); setRowMenu(null); }}>Print</button>
+                                                            {canManage && invoice.paid_amount === 0 && invoice.display_status !== 'cancelled' && (
+                                                                <>
+                                                                    <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { setEditing(invoice); setRowMenu(null); }}>Edit</button>
+                                                                    <button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-rose-700 hover:bg-rose-50" onClick={() => { setCancelTarget(invoice); setRowMenu(null); }}>Cancel</button>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -905,6 +914,7 @@ export function PaymentsPage() {
     const [reverseTarget, setReverseTarget] = useState<PaymentRow | null>(null);
     const [reason, setReason] = useState('');
     const [printing, setPrinting] = useState<PaymentRow | null>(null);
+    const [rowMenu, setRowMenu] = useState<number | null>(null);
     const [methods, setMethods] = useState<FinanceLookups['payment_methods']>([]);
     const { user } = useWorkspaceAuth();
     const canManage = user?.permissions.includes('finance.manage') ?? false;
@@ -993,14 +1003,17 @@ export function PaymentsPage() {
                                 <td className="px-4 py-3.5 font-semibold text-slate-900">{money(payment.amount)}</td>
                                 <td className="px-4 py-3.5">{payment.verified_at ? <span className="text-xs font-medium text-teal-700">Verified{payment.verifier?.name ? ` · ${payment.verifier.name}` : ''}</span> : <span className="text-xs text-amber-700">Pending review</span>}</td>
                                 <td className="px-4 py-3.5"><StatusBadge status={payment.status} /></td>
-                                <td className="px-4 py-3.5"><div className="flex justify-end gap-1">
-                                    <button type="button" onClick={() => void openPayment(payment)} title="View receipt" className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700"><Eye className="size-4" /></button>
-                                    <button type="button" onClick={() => setPrinting(payment)} title="Print or save receipt as PDF" className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700"><Printer className="size-4" /></button>
-                                    {canManage && payment.status === 'posted' && <>
-                                        {!payment.verified_at && <button type="button" onClick={() => void verify(payment)} title="Verify transaction" className="rounded-lg p-2 text-teal-600 hover:bg-teal-50"><ShieldCheck className="size-4" /></button>}
-                                        <button type="button" onClick={() => setReverseTarget(payment)} title="Reverse payment" className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"><RotateCcw className="size-4" /></button>
-                                    </>}
-                                </div></td>
+                                <td className="relative px-4 py-3.5 text-right">
+                                    <button type="button" aria-label="Payment actions" onClick={() => setRowMenu(rowMenu === payment.id ? null : payment.id)} className="rounded-lg p-2 hover:bg-slate-100"><MoreHorizontal className="size-4" /></button>
+                                    {rowMenu === payment.id && (
+                                        <div className="absolute right-4 z-10 w-40 rounded-xl border border-slate-200 bg-white p-1 text-left shadow-lg">
+                                            <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { void openPayment(payment); setRowMenu(null); }}>View</button>
+                                            <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { setPrinting(payment); setRowMenu(null); }}>Print</button>
+                                            {canManage && payment.status === 'posted' && !payment.verified_at && <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { void verify(payment); setRowMenu(null); }}>Verify</button>}
+                                            {canManage && payment.status === 'posted' && <button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-rose-700 hover:bg-rose-50" onClick={() => { setReverseTarget(payment); setRowMenu(null); }}>Reverse</button>}
+                                        </div>
+                                    )}
+                                </td>
                             </tr>)}</tbody>
                         </table></div>
                         <Pagination page={result.current_page} lastPage={result.last_page} total={result.total} onChange={setPage} />
@@ -1030,6 +1043,7 @@ export function OutstandingFeesPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+    const [rowMenu, setRowMenu] = useState<number | null>(null);
 
     useEffect(() => {
         api.get<{ data: FinanceLookups }>('/api/institution/finance/lookups').then(({ data }) => setLookups(data.data)).catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load filters.')));
@@ -1087,7 +1101,15 @@ export function OutstandingFeesPage() {
                             <td className="px-4 py-3.5 font-semibold text-amber-700">{money(invoice.balance_due)}</td>
                             <td className="px-4 py-3.5 text-slate-600">{invoice.due_on}</td>
                             <td className="px-4 py-3.5"><StatusBadge status={invoice.display_status} /></td>
-                            <td className="px-4 py-3.5"><div className="flex justify-end gap-2"><Link to="/fee-collection" state={{ search: invoice.student?.admission_number }} className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"><Wallet className="size-3.5" /> Collect</Link><button type="button" onClick={() => void sendReminder(invoice)} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100" title="Email a fee reminder to the guardian"><Mail className="size-3.5" /> Remind</button></div></td>
+                            <td className="relative px-4 py-3.5 text-right">
+                                <button type="button" aria-label="Outstanding fee actions" onClick={() => setRowMenu(rowMenu === invoice.id ? null : invoice.id)} className="rounded-lg p-2 hover:bg-slate-100"><MoreHorizontal className="size-4" /></button>
+                                {rowMenu === invoice.id && (
+                                    <div className="absolute right-4 z-10 w-40 rounded-xl border border-slate-200 bg-white p-1 text-left shadow-lg">
+                                        <Link to="/fee-collection" state={{ search: invoice.student?.admission_number }} className="block rounded-lg px-3 py-2 hover:bg-slate-50" onClick={() => setRowMenu(null)}>Collect</Link>
+                                        <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { void sendReminder(invoice); setRowMenu(null); }}>Remind</button>
+                                    </div>
+                                )}
+                            </td>
                         </tr>)}</tbody>
                     </table></div>
                     <Pagination page={result.current_page} lastPage={result.last_page} total={result.total} onChange={setPage} />
@@ -1108,6 +1130,8 @@ interface ReportResponse {
         paid_total: number;
         outstanding_total: number;
         invoice_count: number;
+        expense_total?: number;
+        pending_expense_total?: number;
     };
     trend: Array<{ period: string; amount: number }>;
     payment_methods: Array<{ method: string; amount: number }>;
@@ -1176,6 +1200,8 @@ export function FinancialReportsPage() {
                     <SummaryCard label="Invoices issued" value={money(report.summary.invoiced_total, report.currency)} note={`${report.summary.invoice_count} invoices in period`} icon={FileText} />
                     <SummaryCard label="Paid to date" value={money(report.summary.paid_total, report.currency)} note="Net of reversed payments" icon={CheckCircle2} tone="blue" />
                     <SummaryCard label="Outstanding" value={money(report.summary.outstanding_total, report.currency)} note={`${report.outstanding_count} open invoices`} icon={Wallet} tone="amber" />
+                    <SummaryCard label="Expenses" value={money(report.summary.expense_total ?? 0, report.currency)} note={`Pending ${money(report.summary.pending_expense_total ?? 0, report.currency)}`} icon={CircleDollarSign} tone="rose" />
+                    <SummaryCard label="Income vs expenses" value={money((report.summary.collection_total ?? 0) - (report.summary.expense_total ?? 0), report.currency)} note="Collections minus paid expenses" icon={CheckCircle2} />
                 </div>
                 <div className="grid gap-5 xl:grid-cols-[1.4fr_0.9fr]">
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

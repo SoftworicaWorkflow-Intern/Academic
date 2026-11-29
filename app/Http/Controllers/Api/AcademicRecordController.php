@@ -21,8 +21,6 @@ use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\TimetableEntry;
 use App\Models\TimetablePeriod;
-use App\Models\User;
-use App\Services\InstitutionContext;
 use App\Services\MarkCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -73,7 +71,7 @@ class AcademicRecordController extends Controller
         $this->assertSession($validated['academic_session_id'] ?? null);
         $this->assertTeacher($validated['teacher_id'] ?? null);
 
-        return response()->json(['data' => Section::query()->create($validated)->load(['schoolClass', 'classTeacher.user'])], 201);
+        return response()->json(['data' => Section::query()->create($validated)->load(['schoolClass', 'classTeacher'])], 201);
     }
 
     public function updateSection(Request $request, int $section): JsonResponse
@@ -94,12 +92,13 @@ class AcademicRecordController extends Controller
         $this->assertTeacher($validated['teacher_id'] ?? null);
         $record->update($validated);
 
-        return response()->json(['data' => $record->fresh(['schoolClass', 'classTeacher.user'])]);
+        return response()->json(['data' => $record->fresh(['schoolClass', 'classTeacher'])]);
     }
 
     public function destroySection(int $section): JsonResponse
     {
         Section::query()->findOrFail($section)->delete();
+
         return response()->json(['message' => 'Section deleted.']);
     }
 
@@ -127,13 +126,14 @@ class AcademicRecordController extends Controller
     public function destroySubject(int $subject): JsonResponse
     {
         Subject::query()->findOrFail($subject)->delete();
+
         return response()->json(['message' => 'Subject deleted.']);
     }
 
     public function classSubjects(Request $request): JsonResponse
     {
         $rows = ClassSubject::query()
-            ->with(['subject', 'teacher.user', 'schoolClass'])
+            ->with(['subject', 'teacher', 'schoolClass'])
             ->when($request->filled('school_class_id'), fn ($q) => $q->where('school_class_id', $request->integer('school_class_id')))
             ->when($request->filled('academic_session_id'), fn ($q) => $q->where('academic_session_id', $request->integer('academic_session_id')))
             ->get();
@@ -169,12 +169,13 @@ class AcademicRecordController extends Controller
             $validated,
         );
 
-        return response()->json(['data' => $assignment->load(['subject', 'teacher.user', 'schoolClass'])]);
+        return response()->json(['data' => $assignment->load(['subject', 'teacher', 'schoolClass'])]);
     }
 
     public function destroyClassSubject(int $classSubject): JsonResponse
     {
         ClassSubject::query()->findOrFail($classSubject)->delete();
+
         return response()->json(['message' => 'Class subject removed.']);
     }
 
@@ -349,6 +350,7 @@ class AcademicRecordController extends Controller
     public function destroyExamination(int $examination): JsonResponse
     {
         Examination::query()->findOrFail($examination)->delete();
+
         return response()->json(['message' => 'Examination deleted.']);
     }
 
@@ -507,6 +509,7 @@ class AcademicRecordController extends Controller
             if (! empty($validated['is_current'])) {
                 AcademicSession::query()->update(['is_current' => false, 'status' => DB::raw("CASE WHEN status='archived' THEN status ELSE 'completed' END")]);
             }
+
             return AcademicSession::query()->create($validated);
         });
 
@@ -602,13 +605,14 @@ class AcademicRecordController extends Controller
     public function destroyTimetablePeriod(int $timetablePeriod): JsonResponse
     {
         TimetablePeriod::query()->findOrFail($timetablePeriod)->delete();
+
         return response()->json(['message' => 'Deleted.']);
     }
 
     public function timetableEntries(Request $request): JsonResponse
     {
         $entries = TimetableEntry::query()
-            ->with(['schoolClass', 'section', 'subject', 'teacher.user', 'period', 'academicSession'])
+            ->with(['schoolClass', 'section', 'subject', 'teacher', 'period', 'academicSession'])
             ->when($request->filled('academic_session_id'), fn ($q) => $q->where('academic_session_id', $request->integer('academic_session_id')))
             ->when($request->filled('school_class_id'), fn ($q) => $q->where('school_class_id', $request->integer('school_class_id')))
             ->when($request->filled('section_id'), fn ($q) => $q->where('section_id', $request->integer('section_id')))
@@ -624,7 +628,7 @@ class AcademicRecordController extends Controller
         $this->assertTimetableConflicts($validated);
         $entry = TimetableEntry::query()->create($validated);
 
-        return response()->json(['data' => $entry->load(['schoolClass', 'section', 'subject', 'teacher.user', 'period'])], 201);
+        return response()->json(['data' => $entry->load(['schoolClass', 'section', 'subject', 'teacher', 'period'])], 201);
     }
 
     public function updateTimetableEntry(Request $request, int $timetableEntry): JsonResponse
@@ -634,12 +638,13 @@ class AcademicRecordController extends Controller
         $this->assertTimetableConflicts($validated, $entry->getKey());
         $entry->update($validated);
 
-        return response()->json(['data' => $entry->fresh(['schoolClass', 'section', 'subject', 'teacher.user', 'period'])]);
+        return response()->json(['data' => $entry->fresh(['schoolClass', 'section', 'subject', 'teacher', 'period'])]);
     }
 
     public function destroyTimetableEntry(int $timetableEntry): JsonResponse
     {
         TimetableEntry::query()->findOrFail($timetableEntry)->delete();
+
         return response()->json(['message' => 'Deleted.']);
     }
 
@@ -648,6 +653,7 @@ class AcademicRecordController extends Controller
         Examination::query()->findOrFail($examination);
         $rows = ExaminationSubject::query()->with(['subject', 'schoolClass', 'section'])
             ->where('examination_id', $examination)->orderBy('exam_date')->orderBy('starts_at')->get();
+
         return response()->json(['data' => $rows]);
     }
 
@@ -669,7 +675,9 @@ class AcademicRecordController extends Controller
         ]);
         SchoolClass::query()->findOrFail($validated['school_class_id']);
         Subject::query()->findOrFail($validated['subject_id']);
-        if (! empty($validated['section_id'])) { Section::query()->findOrFail($validated['section_id']); }
+        if (! empty($validated['section_id'])) {
+            Section::query()->findOrFail($validated['section_id']);
+        }
         $validated['examination_id'] = $exam->getKey();
         $row = ExaminationSubject::query()->updateOrCreate(
             [
@@ -687,6 +695,7 @@ class AcademicRecordController extends Controller
     public function destroyExaminationSubject(int $examinationSubject): JsonResponse
     {
         ExaminationSubject::query()->findOrFail($examinationSubject)->delete();
+
         return response()->json(['message' => 'Deleted.']);
     }
 
@@ -695,6 +704,7 @@ class AcademicRecordController extends Controller
         $scales = GradingScale::query()
             ->when($request->filled('academic_session_id'), fn ($q) => $q->where('academic_session_id', $request->integer('academic_session_id')))
             ->orderByDesc('is_default')->orderBy('name')->get();
+
         return response()->json(['data' => $scales]);
     }
 
@@ -713,13 +723,17 @@ class AcademicRecordController extends Controller
             'is_default' => ['sometimes', 'boolean'],
         ]);
         $this->assertSession($validated['academic_session_id'] ?? null);
-        if (! empty($validated['examination_id'])) { Examination::query()->findOrFail($validated['examination_id']); }
+        if (! empty($validated['examination_id'])) {
+            Examination::query()->findOrFail($validated['examination_id']);
+        }
         $scale = DB::transaction(function () use ($validated) {
             if (! empty($validated['is_default'])) {
                 GradingScale::query()->update(['is_default' => false]);
             }
+
             return GradingScale::query()->create($validated);
         });
+
         return response()->json(['data' => $scale], 201);
     }
 
@@ -744,12 +758,14 @@ class AcademicRecordController extends Controller
             }
             $scale->update($validated);
         });
+
         return response()->json(['data' => $scale->fresh()]);
     }
 
     public function destroyGradingScale(int $gradingScale): JsonResponse
     {
         GradingScale::query()->findOrFail($gradingScale)->delete();
+
         return response()->json(['message' => 'Deleted.']);
     }
 
@@ -806,16 +822,23 @@ class AcademicRecordController extends Controller
         ]);
         SchoolClass::query()->findOrFail($validated['school_class_id']);
         $this->assertSession($validated['academic_session_id'] ?? null);
-        if (! empty($validated['section_id'])) { Section::query()->findOrFail($validated['section_id']); }
-        if (! empty($validated['subject_id'])) { Subject::query()->findOrFail($validated['subject_id']); }
+        if (! empty($validated['section_id'])) {
+            Section::query()->findOrFail($validated['section_id']);
+        }
+        if (! empty($validated['subject_id'])) {
+            Subject::query()->findOrFail($validated['subject_id']);
+        }
         $this->assertTeacher($validated['teacher_id'] ?? null);
-        if (! empty($validated['timetable_period_id'])) { TimetablePeriod::query()->findOrFail($validated['timetable_period_id']); }
+        if (! empty($validated['timetable_period_id'])) {
+            TimetablePeriod::query()->findOrFail($validated['timetable_period_id']);
+        }
         $validated['timetable_type'] = $validated['timetable_type'] ?? 'regular';
+
         return $validated;
     }
 
     /**
-     * @param array<string, mixed> $validated
+     * @param  array<string, mixed>  $validated
      */
     private function assertTimetableConflicts(array $validated, ?int $ignoreId = null): void
     {

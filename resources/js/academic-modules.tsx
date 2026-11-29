@@ -75,7 +75,11 @@ function Page({ title, subtitle, children, action }: { title: string; subtitle: 
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="text-sm text-slate-500">{label}</div><div className="mt-1 text-2xl font-semibold text-slate-900">{value}</div></div>;
 }
-const errMsg = (e: any) => e?.response?.data?.message || Object.values(e?.response?.data?.errors || {}).flat().join(" ") || "Request failed.";
+const errMsg = (e: any) => {
+  const errors = e?.response?.data?.errors;
+  const first = errors ? Object.values(errors).flat()[0] : undefined;
+  return first || e?.response?.data?.message || "Request failed. Check that you are signed in as the school administrator.";
+};
 
 export function AcademicSessionsPage() {
   const [rows, setRows] = useState<AnyRow[]>([]);
@@ -105,7 +109,7 @@ export function AcademicSessionsPage() {
         <Field label="End Date"><Input type="date" value={form.ends_on} onChange={e=>setForm({...form,ends_on:e.target.value})} /></Field>
         <Field label="Registration Start"><Input type="date" value={form.registration_starts_on} onChange={e=>setForm({...form,registration_starts_on:e.target.value})} /></Field>
         <Field label="Registration End"><Input type="date" value={form.registration_ends_on} onChange={e=>setForm({...form,registration_ends_on:e.target.value})} /></Field>
-        <Field label="Status"><Select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="active">Active</option><option value="inactive">Inactive</option><option value="archived">Archived</option></Select></Field>
+        <Field label="Status"><Select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="upcoming">Upcoming</option><option value="active">Active</option><option value="completed">Completed</option><option value="archived">Archived</option></Select></Field>
         <label className="flex items-center gap-2 pt-7 text-sm"><input type="checkbox" checked={form.is_current} onChange={e=>setForm({...form,is_current:e.target.checked})} /> Set as current session</label>
         <div className="md:col-span-2"><Field label="Description"><Textarea rows={3} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} /></Field></div>
       </div>

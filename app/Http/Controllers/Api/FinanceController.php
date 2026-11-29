@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\FeeReminder;
 use App\Models\AcademicSession;
 use App\Models\AuditLog;
+use App\Models\Expense;
 use App\Models\FeeCategory;
 use App\Models\FeeStructure;
 use App\Models\Invoice;
@@ -260,7 +261,7 @@ class FinanceController extends Controller
             'balance_due' => (int) (clone $summaryQuery)
                 ->selectRaw('COALESCE(SUM(amount - paid_amount), 0) as balance')
                 ->value('balance'),
-            'overdue_count' => (int) (clone $summaryQuery)            ->whereDate('due_on', '<', today())->count(),
+            'overdue_count' => (int) (clone $summaryQuery)->whereDate('due_on', '<', today())->count(),
         ];
         $page = $query
             ->orderBy('due_on')
@@ -525,6 +526,8 @@ class FinanceController extends Controller
                     'paid_total' => (int) $paidAmount,
                     'outstanding_total' => (int) $outstandingAmount,
                     'invoice_count' => (int) (clone $invoices)->whereDate('issued_on', '>=', $from)->whereDate('issued_on', '<=', $to)->count(),
+                    'expense_total' => (int) Expense::query()->where('status', 'paid')->whereDate('spent_on', '>=', $from)->whereDate('spent_on', '<=', $to)->sum('amount'),
+                    'pending_expense_total' => (int) Expense::query()->where('status', 'pending')->sum('amount'),
                 ],
                 'trend' => $trend,
                 'payment_methods' => $methodTotals,

@@ -288,7 +288,35 @@ class FinanceService
                 'subject_id' => $expense->getKey(),
             ]);
 
-            return $expense;
+            $expense->update(['posted_at' => now(), 'status' => 'paid', 'payment_method' => $paidFrom]);
+
+            return $expense->fresh();
+        });
+    }
+
+    public function postExpense(Expense $expense, User $actor): Expense
+    {
+        return DB::transaction(function () use ($expense, $actor): Expense {
+            $locked = Expense::query()->lockForUpdate()->findOrFail($expense->getKey());
+
+            if ($locked->posted_at !== null) {
+                return $locked;
+            }
+
+            $entry = $this->entry($locked->institution_id, $locked->spent_on->toDateString(), $locked->number ?? 'EXP-'.$locked->getKey(), $locked->title ?? $locked->description);
+            $this->line($entry, $this->account($locked->institution_id, '5000'), $locked->amount, 0);
+            $paidFrom = $locked->payment_method === 'cash' ? 'cash' : 'bank';
+            $this->line($entry, $this->account($locked->institution_id, $paidFrom === 'cash' ? '1000' : '1010'), 0, $locked->amount);
+
+            $locked->update([
+                'status' => 'paid',
+                'paid_from' => $paidFrom,
+                'posted_at' => now(),
+            ]);
+
+            $this->audit($actor, 'expense.paid', $locked);
+
+            return $locked->fresh(['category', 'recorder', 'approver']);
         });
     }
 
@@ -442,7 +470,7 @@ class FinanceService
         return $number;
     }
 
-    private function audit(User $actor, string $action, Invoice|Payment $subject): void
+    private function audit(User $actor, string $action, Invoice|Payment|Expense $subject): void
     {
         AuditLog::query()->create([
             'institution_id' => $subject->institution_id,

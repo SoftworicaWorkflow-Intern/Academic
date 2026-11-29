@@ -17,6 +17,7 @@ import {
     Eye,
     Filter,
     Layers,
+    MoreHorizontal,
     Percent,
     Plus,
     RefreshCw,
@@ -149,6 +150,7 @@ const SCHOLARSHIP_CATEGORY_LABELS: Record<string, string> = {
 
 export function FeeManagementPage() {
     const [activeTab, setActiveTab] = useState<'structures' | 'categories' | 'scholarships' | 'late_fees' | 'payment_methods'>('structures');
+    const [rowMenu, setRowMenu] = useState<string | null>(null);
     const [summary, setSummary] = useState<FeeSummary | null>(null);
     const [loadingSummary, setLoadingSummary] = useState(true);
 
@@ -734,24 +736,22 @@ export function FeeManagementPage() {
             {/* Page Header */}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">Fee & Billing Configuration</h1>
-                    <p className="mt-1 text-sm text-slate-500">
-                        Configure school fee categories, class & section structures, scholarship discounts, late fines, and payment methods.
-                    </p>
+                    <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Fee structures</h1>
+                    <p className="mt-1 text-sm text-slate-500">Set what each class pays, then manage categories, discounts, late fees, and payment methods in the tabs below.</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-end gap-2 sm:ml-auto">
                     <button
                         type="button"
                         onClick={openCreateCategory}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-700"
+                        className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                     >
-                        <Plus className="size-4 text-slate-500" />
+                        <Plus className="size-4" />
                         Add Fee Category
                     </button>
                     <button
                         type="button"
                         onClick={openCreateStructure}
-                        className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-blue-700"
+                        className="inline-flex h-11 items-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800"
                     >
                         <Plus className="size-4" />
                         Add Fee Structure
@@ -888,70 +888,56 @@ export function FeeManagementPage() {
             {activeTab === 'structures' && (
                 <div className="space-y-4">
                     {/* Filters & Search */}
-                    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-                            <div className="relative sm:col-span-2">
-                                <Search className="absolute left-3.5 top-3 size-4 text-slate-400" />
-                                <input
-                                    type="text"
-                                    placeholder="Search by name, class, category…"
-                                    value={structureSearch}
-                                    onChange={(e) => setStructureSearch(e.target.value)}
-                                    className="h-10 w-full rounded-xl border border-slate-200 pl-9 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                />
-                            </div>
-
-                            <select
-                                value={structureFilterSession}
-                                onChange={(e) => setStructureFilterSession(e.target.value)}
-                                className="h-10 rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                            >
-                                <option value="">All Academic Years</option>
-                                {academicSessions.map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                        {s.name} {s.status === 'active' ? '(Current)' : ''}
-                                    </option>
-                                ))}
-                            </select>
-
-                            <select
-                                value={structureFilterClass}
-                                onChange={(e) => setStructureFilterClass(e.target.value)}
-                                className="h-10 rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                            >
-                                <option value="">All Classes</option>
-                                {classes.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name}
-                                    </option>
-                                ))}
-                            </select>
-
-                            <select
-                                value={structureFilterCategory}
-                                onChange={(e) => setStructureFilterCategory(e.target.value)}
-                                className="h-10 rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                            >
-                                <option value="">All Categories</option>
-                                {categoriesList.map((cat) => (
-                                    <option key={cat.id} value={cat.id}>
-                                        {cat.name}
-                                    </option>
-                                ))}
-                            </select>
-
-                            <select
-                                value={structureFilterSchedule}
-                                onChange={(e) => setStructureFilterSchedule(e.target.value)}
-                                className="h-10 rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                            >
-                                <option value="">All Schedules</option>
-                                <option value="monthly">Monthly</option>
-                                <option value="quarterly">Quarterly</option>
-                                <option value="half_yearly">Half-Yearly</option>
-                                <option value="yearly">Yearly</option>
-                                <option value="one_time">One Time</option>
-                            </select>
+                    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                            <label className="block sm:col-span-2">
+                                <span className="mb-1.5 block text-xs font-medium text-slate-500">Search</span>
+                                <div className="relative">
+                                    <Search className="absolute left-3 top-2.5 size-4 text-slate-400" />
+                                    <input
+                                        type="text"
+                                        placeholder="Name, class, or category"
+                                        value={structureSearch}
+                                        onChange={(e) => setStructureSearch(e.target.value)}
+                                        className="h-10 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
+                                    />
+                                </div>
+                            </label>
+                            <label className="block">
+                                <span className="mb-1.5 block text-xs font-medium text-slate-500">Session</span>
+                                <select value={structureFilterSession} onChange={(e) => setStructureFilterSession(e.target.value)} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600">
+                                    <option value="">All sessions</option>
+                                    {academicSessions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                </select>
+                            </label>
+                            <label className="block">
+                                <span className="mb-1.5 block text-xs font-medium text-slate-500">Class</span>
+                                <select value={structureFilterClass} onChange={(e) => setStructureFilterClass(e.target.value)} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600">
+                                    <option value="">All classes</option>
+                                    {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                </select>
+                            </label>
+                            <label className="block">
+                                <span className="mb-1.5 block text-xs font-medium text-slate-500">Category</span>
+                                <select value={structureFilterCategory} onChange={(e) => setStructureFilterCategory(e.target.value)} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600">
+                                    <option value="">All categories</option>
+                                    {categoriesList.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                                </select>
+                            </label>
+                            <label className="block">
+                                <span className="mb-1.5 block text-xs font-medium text-slate-500">Schedule</span>
+                                <select value={structureFilterSchedule} onChange={(e) => setStructureFilterSchedule(e.target.value)} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600">
+                                    <option value="">All schedules</option>
+                                    <option value="monthly">Monthly</option>
+                                    <option value="quarterly">Quarterly</option>
+                                    <option value="half_yearly">Half-yearly</option>
+                                    <option value="yearly">Yearly</option>
+                                    <option value="one_time">One time</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div className="mt-3 flex justify-end">
+                            <button type="button" onClick={() => { setStructureSearch(''); setStructureFilterSession(''); setStructureFilterClass(''); setStructureFilterCategory(''); setStructureFilterSchedule(''); setStructureFilterType(''); }} className="h-9 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-50">Reset filters</button>
                         </div>
                     </div>
 
@@ -1070,33 +1056,15 @@ export function FeeManagementPage() {
                                                         {item.is_active ? 'Active' : 'Inactive'}
                                                     </span>
                                                 </td>
-                                                <td className="px-5 py-4 text-right">
-                                                    <div className="flex items-center justify-end gap-1.5">
-                                                        <button
-                                                            type="button"
-                                                            title="View details"
-                                                            onClick={() => setViewingStructure(item)}
-                                                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                                                        >
-                                                            <Eye className="size-4" />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            title="Edit structure"
-                                                            onClick={() => openEditStructure(item)}
-                                                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-blue-700"
-                                                        >
-                                                            <Edit3 className="size-4" />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            title="Delete structure"
-                                                            onClick={() => setStructureDeleteTarget(item)}
-                                                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
-                                                        >
-                                                            <Trash2 className="size-4" />
-                                                        </button>
-                                                    </div>
+                                                <td className="relative px-5 py-4 text-right">
+                                                    <button type="button" aria-label="Fee structure actions" onClick={() => setRowMenu(rowMenu === `structure-${item.id}` ? null : `structure-${item.id}`)} className="rounded-lg p-2 hover:bg-slate-100"><MoreHorizontal className="size-4" /></button>
+                                                    {rowMenu === `structure-${item.id}` && (
+                                                        <div className="absolute right-4 z-10 w-36 rounded-xl border border-slate-200 bg-white p-1 text-left shadow-lg">
+                                                            <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { setViewingStructure(item); setRowMenu(null); }}>View</button>
+                                                            <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { openEditStructure(item); setRowMenu(null); }}>Edit</button>
+                                                            <button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-rose-700 hover:bg-rose-50" onClick={() => { setStructureDeleteTarget(item); setRowMenu(null); }}>Delete</button>
+                                                        </div>
+                                                    )}
                                                 </td>
                                             </tr>
                                         ))
@@ -1242,25 +1210,14 @@ export function FeeManagementPage() {
                                                     {cat.is_active ? 'Active' : 'Inactive'}
                                                 </span>
                                             </td>
-                                            <td className="px-5 py-4 text-right">
-                                                <div className="flex items-center justify-end gap-1.5">
-                                                    <button
-                                                        type="button"
-                                                        title="Edit category"
-                                                        onClick={() => openEditCategory(cat)}
-                                                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-blue-700"
-                                                    >
-                                                        <Edit3 className="size-4" />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        title="Delete category"
-                                                        onClick={() => setCategoryDeleteTarget(cat)}
-                                                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
-                                                    >
-                                                        <Trash2 className="size-4" />
-                                                    </button>
-                                                </div>
+                                            <td className="relative px-5 py-4 text-right">
+                                                <button type="button" aria-label="Category actions" onClick={() => setRowMenu(rowMenu === `category-${cat.id}` ? null : `category-${cat.id}`)} className="rounded-lg p-2 hover:bg-slate-100"><MoreHorizontal className="size-4" /></button>
+                                                {rowMenu === `category-${cat.id}` && (
+                                                    <div className="absolute right-4 z-10 w-36 rounded-xl border border-slate-200 bg-white p-1 text-left shadow-lg">
+                                                        <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { openEditCategory(cat); setRowMenu(null); }}>Edit</button>
+                                                        <button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-rose-700 hover:bg-rose-50" onClick={() => { setCategoryDeleteTarget(cat); setRowMenu(null); }}>Delete</button>
+                                                    </div>
+                                                )}
                                             </td>
                                         </tr>
                                     ))
@@ -1369,25 +1326,14 @@ export function FeeManagementPage() {
                                                     {s.is_active ? 'Active' : 'Inactive'}
                                                 </span>
                                             </td>
-                                            <td className="px-5 py-4 text-right">
-                                                <div className="flex items-center justify-end gap-1.5">
-                                                    <button
-                                                        type="button"
-                                                        title="Edit discount"
-                                                        onClick={() => openEditScholarship(s)}
-                                                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-blue-700"
-                                                    >
-                                                        <Edit3 className="size-4" />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        title="Delete discount"
-                                                        onClick={() => setScholarshipDeleteTarget(s)}
-                                                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
-                                                    >
-                                                        <Trash2 className="size-4" />
-                                                    </button>
-                                                </div>
+                                            <td className="relative px-5 py-4 text-right">
+                                                <button type="button" aria-label="Discount actions" onClick={() => setRowMenu(rowMenu === `scholarship-${s.id}` ? null : `scholarship-${s.id}`)} className="rounded-lg p-2 hover:bg-slate-100"><MoreHorizontal className="size-4" /></button>
+                                                {rowMenu === `scholarship-${s.id}` && (
+                                                    <div className="absolute right-4 z-10 w-36 rounded-xl border border-slate-200 bg-white p-1 text-left shadow-lg">
+                                                        <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { openEditScholarship(s); setRowMenu(null); }}>Edit</button>
+                                                        <button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-rose-700 hover:bg-rose-50" onClick={() => { setScholarshipDeleteTarget(s); setRowMenu(null); }}>Delete</button>
+                                                    </div>
+                                                )}
                                             </td>
                                         </tr>
                                     ))
@@ -1673,219 +1619,125 @@ export function FeeManagementPage() {
             {/* MODAL: CREATE / EDIT FEE STRUCTURE                             */}
             {/* ============================================================== */}
             {structureModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-                    <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-                        <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
+                <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 sm:items-center">
+                    <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
                             <div>
-                                <h3 className="text-lg font-bold text-slate-900">
-                                    {editingStructure ? 'Edit Fee Structure' : 'Create New Fee Structure'}
+                                <h3 className="text-lg font-semibold text-slate-900">
+                                    {editingStructure ? 'Edit fee structure' : 'Create fee structure'}
                                 </h3>
-                                <p className="text-xs text-slate-500">
-                                    Assign specific fee schedules to academic years, classes, and sections.
-                                </p>
+                                <p className="text-sm text-slate-500">Name the fee, choose who pays it, and set when it is due.</p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setStructureModalOpen(false)}
-                                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                            >
+                            <button type="button" onClick={() => setStructureModalOpen(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                                 <X className="size-5" />
                             </button>
                         </div>
 
-                        <form onSubmit={handleSaveStructure} className="space-y-4">
-                            <div>
-                                <label className="mb-1 block text-xs font-semibold text-slate-700">Structure Title *</label>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="e.g. Grade 10 Monthly Tuition Fee"
-                                    value={structureForm.name}
-                                    onChange={(e) => setStructureForm({ ...structureForm, name: e.target.value })}
-                                    className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                />
+                        <form onSubmit={handleSaveStructure} className="flex min-h-0 flex-1 flex-col">
+                            <div className="space-y-4 overflow-y-auto px-5 py-4">
+                                <section className="rounded-xl border border-slate-200 p-4">
+                                    <h4 className="mb-3 text-sm font-semibold text-slate-900">Fee</h4>
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        <label className="block sm:col-span-2">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Name</span>
+                                            <input type="text" required placeholder="Grade 10 monthly tuition" value={structureForm.name} onChange={(e) => setStructureForm({ ...structureForm, name: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Category</span>
+                                            <select
+                                                value={structureForm.fee_category_id}
+                                                onChange={(e) => {
+                                                    const catId = e.target.value;
+                                                    const selectedCat = categoriesList.find((c) => String(c.id) === catId);
+                                                    setStructureForm((prev) => ({
+                                                        ...prev,
+                                                        fee_category_id: catId,
+                                                        amount: prev.amount === 0 && selectedCat?.default_amount ? selectedCat.default_amount : prev.amount,
+                                                        due_day: prev.due_day === '' && selectedCat?.due_day ? String(selectedCat.due_day) : prev.due_day,
+                                                    }));
+                                                }}
+                                                className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600"
+                                            >
+                                                <option value="">No category</option>
+                                                {categoriesList.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                                            </select>
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Amount ({currency})</span>
+                                            <input type="number" min={0} required value={structureForm.amount} onChange={(e) => setStructureForm({ ...structureForm, amount: Number(e.target.value) })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Type</span>
+                                            <select value={structureForm.fee_type} onChange={(e) => setStructureForm({ ...structureForm, fee_type: e.target.value as 'compulsory' | 'optional' })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600">
+                                                <option value="compulsory">Compulsory</option>
+                                                <option value="optional">Optional</option>
+                                            </select>
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Schedule</span>
+                                            <select value={structureForm.payment_schedule} onChange={(e) => setStructureForm({ ...structureForm, payment_schedule: e.target.value as typeof structureForm.payment_schedule })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600">
+                                                <option value="monthly">Monthly</option>
+                                                <option value="quarterly">Quarterly</option>
+                                                <option value="half_yearly">Half-yearly</option>
+                                                <option value="yearly">Yearly</option>
+                                                <option value="one_time">One time</option>
+                                            </select>
+                                        </label>
+                                    </div>
+                                </section>
+
+                                <section className="rounded-xl border border-slate-200 p-4">
+                                    <h4 className="mb-3 text-sm font-semibold text-slate-900">Who pays</h4>
+                                    <div className="grid gap-3 sm:grid-cols-3">
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Session</span>
+                                            <select value={structureForm.academic_session_id} onChange={(e) => setStructureForm({ ...structureForm, academic_session_id: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600">
+                                                <option value="">All sessions</option>
+                                                {academicSessions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                            </select>
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Class</span>
+                                            <select value={structureForm.school_class_id} onChange={(e) => setStructureForm({ ...structureForm, school_class_id: e.target.value, section_id: '' })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600">
+                                                <option value="">All classes</option>
+                                                {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                            </select>
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Section</span>
+                                            <select value={structureForm.section_id} onChange={(e) => setStructureForm({ ...structureForm, section_id: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600">
+                                                <option value="">All sections</option>
+                                                {sections.filter((s) => !structureForm.school_class_id || s.school_class_id === Number(structureForm.school_class_id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                            </select>
+                                        </label>
+                                    </div>
+                                </section>
+
+                                <section className="rounded-xl border border-slate-200 p-4">
+                                    <h4 className="mb-3 text-sm font-semibold text-slate-900">Due date</h4>
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Day of month</span>
+                                            <input type="number" min={1} max={28} placeholder="10" value={structureForm.due_day} onChange={(e) => setStructureForm({ ...structureForm, due_day: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Specific date</span>
+                                            <input type="date" value={structureForm.due_date} onChange={(e) => setStructureForm({ ...structureForm, due_date: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600" />
+                                        </label>
+                                        <label className="block sm:col-span-2">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Note</span>
+                                            <textarea rows={2} value={structureForm.description} onChange={(e) => setStructureForm({ ...structureForm, description: e.target.value })} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                                        </label>
+                                        <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
+                                            <input type="checkbox" checked={structureForm.is_active} onChange={(e) => setStructureForm({ ...structureForm, is_active: e.target.checked })} className="size-4 rounded border-slate-300 text-blue-700" />
+                                            Active
+                                        </label>
+                                    </div>
+                                </section>
                             </div>
-
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Fee Category</label>
-                                    <select
-                                        value={structureForm.fee_category_id}
-                                        onChange={(e) => {
-                                            const catId = e.target.value;
-                                            const selectedCat = categoriesList.find((c) => String(c.id) === catId);
-                                            setStructureForm((prev) => ({
-                                                ...prev,
-                                                fee_category_id: catId,
-                                                amount: prev.amount === 0 && selectedCat?.default_amount ? selectedCat.default_amount : prev.amount,
-                                                due_day: prev.due_day === '' && selectedCat?.due_day ? String(selectedCat.due_day) : prev.due_day,
-                                            }));
-                                        }}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    >
-                                        <option value="">General (No Category)</option>
-                                        {categoriesList.map((cat) => (
-                                            <option key={cat.id} value={cat.id}>
-                                                {cat.name} ({currency} {cat.default_amount})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Amount ({currency}) *</label>
-                                    <input
-                                        type="number"
-                                        min={0}
-                                        required
-                                        value={structureForm.amount}
-                                        onChange={(e) => setStructureForm({ ...structureForm, amount: Number(e.target.value) })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid gap-4 sm:grid-cols-3">
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Academic Year</label>
-                                    <select
-                                        value={structureForm.academic_session_id}
-                                        onChange={(e) => setStructureForm({ ...structureForm, academic_session_id: e.target.value })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    >
-                                        <option value="">All Academic Years</option>
-                                        {academicSessions.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Class</label>
-                                    <select
-                                        value={structureForm.school_class_id}
-                                        onChange={(e) => setStructureForm({ ...structureForm, school_class_id: e.target.value, section_id: '' })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    >
-                                        <option value="">All Classes</option>
-                                        {classes.map((c) => (
-                                            <option key={c.id} value={c.id}>
-                                                {c.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Section</label>
-                                    <select
-                                        value={structureForm.section_id}
-                                        onChange={(e) => setStructureForm({ ...structureForm, section_id: e.target.value })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    >
-                                        <option value="">All Sections</option>
-                                        {sections
-                                            .filter((s) => !structureForm.school_class_id || s.school_class_id === Number(structureForm.school_class_id))
-                                            .map((s) => (
-                                                <option key={s.id} value={s.id}>
-                                                    Section {s.name}
-                                                </option>
-                                            ))}
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Fee Type *</label>
-                                    <select
-                                        value={structureForm.fee_type}
-                                        onChange={(e) => setStructureForm({ ...structureForm, fee_type: e.target.value as any })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    >
-                                        <option value="compulsory">Compulsory (Applied to all enrolled students)</option>
-                                        <option value="optional">Optional (Selected per student request, e.g. Transport, Hostel)</option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Payment Schedule *</label>
-                                    <select
-                                        value={structureForm.payment_schedule}
-                                        onChange={(e) => setStructureForm({ ...structureForm, payment_schedule: e.target.value as any })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    >
-                                        <option value="monthly">Monthly</option>
-                                        <option value="quarterly">Quarterly</option>
-                                        <option value="half_yearly">Half-Yearly</option>
-                                        <option value="yearly">Yearly</option>
-                                        <option value="one_time">One Time</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Due Day of Month (1 - 28)</label>
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        max={28}
-                                        placeholder="e.g. 10 (10th of every month)"
-                                        value={structureForm.due_day}
-                                        onChange={(e) => setStructureForm({ ...structureForm, due_day: e.target.value })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Due Date (One-Time Specific)</label>
-                                    <input
-                                        type="date"
-                                        value={structureForm.due_date}
-                                        onChange={(e) => setStructureForm({ ...structureForm, due_date: e.target.value })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="mb-1 block text-xs font-semibold text-slate-700">Description / Note</label>
-                                <textarea
-                                    rows={2}
-                                    placeholder="Optional description printed on student statements or bills..."
-                                    value={structureForm.description}
-                                    onChange={(e) => setStructureForm({ ...structureForm, description: e.target.value })}
-                                    className="w-full rounded-xl border border-slate-200 p-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                />
-                            </div>
-
-                            <label className="flex cursor-pointer items-center gap-2 pt-1 text-sm text-slate-700">
-                                <input
-                                    type="checkbox"
-                                    checked={structureForm.is_active}
-                                    onChange={(e) => setStructureForm({ ...structureForm, is_active: e.target.checked })}
-                                    className="size-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                                />
-                                Active (Available when generating and collecting invoices)
-                            </label>
-
-                            <div className="mt-6 flex justify-end gap-2.5 border-t border-slate-100 pt-4">
-                                <button
-                                    type="button"
-                                    onClick={() => setStructureModalOpen(false)}
-                                    className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-800"
-                                >
-                                    {editingStructure ? 'Save Changes' : 'Create Fee Structure'}
-                                </button>
+                            <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
+                                <button type="button" onClick={() => setStructureModalOpen(false)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+                                <button type="submit" className="h-10 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">{editingStructure ? 'Save changes' : 'Create fee structure'}</button>
                             </div>
                         </form>
                     </div>
@@ -1994,164 +1846,96 @@ export function FeeManagementPage() {
             {/* MODAL: CREATE / EDIT FEE CATEGORY                              */}
             {/* ============================================================== */}
             {categoryModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-                    <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-                        <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
+                <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 sm:items-center">
+                    <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
                             <div>
-                                <h3 className="text-lg font-bold text-slate-900">
-                                    {editingCategory ? 'Edit Fee Category' : 'Add Fee Category'}
-                                </h3>
-                                <p className="text-xs text-slate-500">
-                                    Create standard categories like Tuition, Admission, Examination, Library, etc.
-                                </p>
+                                <h3 className="text-lg font-semibold text-slate-900">{editingCategory ? 'Edit fee category' : 'Add fee category'}</h3>
+                                <p className="text-sm text-slate-500">Name the category and set the usual amount and due day.</p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setCategoryModalOpen(false)}
-                                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                            >
+                            <button type="button" onClick={() => setCategoryModalOpen(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                                 <X className="size-5" />
                             </button>
                         </div>
-
-                        <form onSubmit={handleSaveCategory} className="space-y-4">
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Category Name *</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        placeholder="e.g. Monthly Tuition Fee"
-                                        value={categoryForm.name}
-                                        onChange={(e) => {
-                                            const name = e.target.value;
-                                            setCategoryForm((prev) => ({
-                                                ...prev,
-                                                name,
-                                                code: prev.code === '' ? name.trim().toUpperCase().replace(/[^A-Z0-9]/g, '_').slice(0, 15) : prev.code,
-                                            }));
-                                        }}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Unique Code *</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        placeholder="e.g. TUITION, ADMISSION"
-                                        value={categoryForm.code}
-                                        onChange={(e) => setCategoryForm({ ...categoryForm, code: e.target.value.toUpperCase() })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-mono outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    />
-                                </div>
+                        <form onSubmit={handleSaveCategory} className="flex min-h-0 flex-1 flex-col">
+                            <div className="space-y-4 overflow-y-auto px-5 py-4">
+                                <section className="rounded-xl border border-slate-200 p-4">
+                                    <h4 className="mb-3 text-sm font-semibold text-slate-900">Category</h4>
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Name</span>
+                                            <input
+                                                type="text"
+                                                required
+                                                placeholder="Monthly tuition"
+                                                value={categoryForm.name}
+                                                onChange={(e) => {
+                                                    const name = e.target.value;
+                                                    setCategoryForm((prev) => ({
+                                                        ...prev,
+                                                        name,
+                                                        code: prev.code === '' ? name.trim().toUpperCase().replace(/[^A-Z0-9]/g, '_').slice(0, 15) : prev.code,
+                                                    }));
+                                                }}
+                                                className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
+                                            />
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Code</span>
+                                            <input type="text" required placeholder="TUITION" value={categoryForm.code} onChange={(e) => setCategoryForm({ ...categoryForm, code: e.target.value.toUpperCase() })} className="h-10 w-full rounded-lg border border-slate-200 px-3 font-mono text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Kind</span>
+                                            <select value={categoryForm.kind} onChange={(e) => setCategoryForm({ ...categoryForm, kind: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600">
+                                                <option value="admission">Admission</option>
+                                                <option value="tuition">Tuition</option>
+                                                <option value="examination">Examination</option>
+                                                <option value="library">Library</option>
+                                                <option value="transport">Transport</option>
+                                                <option value="computer_lab">Computer lab</option>
+                                                <option value="sports">Sports</option>
+                                                <option value="hostel">Hostel</option>
+                                                <option value="other">Other</option>
+                                            </select>
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Billing</span>
+                                            <select value={categoryForm.billing_type} onChange={(e) => setCategoryForm({ ...categoryForm, billing_type: e.target.value as 'recurring' | 'one_time' })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600">
+                                                <option value="recurring">Recurring</option>
+                                                <option value="one_time">One time</option>
+                                            </select>
+                                        </label>
+                                    </div>
+                                </section>
+                                <section className="rounded-xl border border-slate-200 p-4">
+                                    <h4 className="mb-3 text-sm font-semibold text-slate-900">Defaults</h4>
+                                    <div className="grid gap-3 sm:grid-cols-3">
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Amount ({currency})</span>
+                                            <input type="number" min={0} value={categoryForm.default_amount} onChange={(e) => setCategoryForm({ ...categoryForm, default_amount: Number(e.target.value) })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Late fine ({currency})</span>
+                                            <input type="number" min={0} value={categoryForm.fine_amount} onChange={(e) => setCategoryForm({ ...categoryForm, fine_amount: Number(e.target.value) })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Due day</span>
+                                            <input type="number" min={1} max={28} value={categoryForm.due_day} onChange={(e) => setCategoryForm({ ...categoryForm, due_day: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                                        </label>
+                                        <label className="block sm:col-span-3">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">Note</span>
+                                            <textarea rows={2} value={categoryForm.description} onChange={(e) => setCategoryForm({ ...categoryForm, description: e.target.value })} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                                        </label>
+                                        <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-3">
+                                            <input type="checkbox" checked={categoryForm.is_active} onChange={(e) => setCategoryForm({ ...categoryForm, is_active: e.target.checked })} className="size-4 rounded border-slate-300 text-blue-700" />
+                                            Active
+                                        </label>
+                                    </div>
+                                </section>
                             </div>
-
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Category Kind *</label>
-                                    <select
-                                        value={categoryForm.kind}
-                                        onChange={(e) => setCategoryForm({ ...categoryForm, kind: e.target.value })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    >
-                                        <option value="admission">Admission Fee</option>
-                                        <option value="tuition">Monthly Tuition Fee</option>
-                                        <option value="examination">Examination Fee</option>
-                                        <option value="library">Library Fee</option>
-                                        <option value="transport">Transportation Fee</option>
-                                        <option value="computer_lab">Computer Lab Fee</option>
-                                        <option value="sports">Sports Fee</option>
-                                        <option value="hostel">Hostel Fee</option>
-                                        <option value="other">Other Fees</option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Billing Type *</label>
-                                    <select
-                                        value={categoryForm.billing_type}
-                                        onChange={(e) => setCategoryForm({ ...categoryForm, billing_type: e.target.value as any })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    >
-                                        <option value="recurring">Recurring (Monthly / Termly)</option>
-                                        <option value="one_time">One Time (Admission, Event, Reg)</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className="grid gap-4 sm:grid-cols-3">
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Default Amount ({currency})</label>
-                                    <input
-                                        type="number"
-                                        min={0}
-                                        value={categoryForm.default_amount}
-                                        onChange={(e) => setCategoryForm({ ...categoryForm, default_amount: Number(e.target.value) })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Late Fine ({currency})</label>
-                                    <input
-                                        type="number"
-                                        min={0}
-                                        value={categoryForm.fine_amount}
-                                        onChange={(e) => setCategoryForm({ ...categoryForm, fine_amount: Number(e.target.value) })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-slate-700">Due Day (1 - 28)</label>
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        max={28}
-                                        value={categoryForm.due_day}
-                                        onChange={(e) => setCategoryForm({ ...categoryForm, due_day: e.target.value })}
-                                        className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="mb-1 block text-xs font-semibold text-slate-700">Description</label>
-                                <textarea
-                                    rows={2}
-                                    placeholder="Optional description of what this fee covers..."
-                                    value={categoryForm.description}
-                                    onChange={(e) => setCategoryForm({ ...categoryForm, description: e.target.value })}
-                                    className="w-full rounded-xl border border-slate-200 p-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                />
-                            </div>
-
-                            <label className="flex cursor-pointer items-center gap-2 pt-1 text-sm text-slate-700">
-                                <input
-                                    type="checkbox"
-                                    checked={categoryForm.is_active}
-                                    onChange={(e) => setCategoryForm({ ...categoryForm, is_active: e.target.checked })}
-                                    className="size-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                                />
-                                Active category
-                            </label>
-
-                            <div className="mt-6 flex justify-end gap-2.5 border-t border-slate-100 pt-4">
-                                <button
-                                    type="button"
-                                    onClick={() => setCategoryModalOpen(false)}
-                                    className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-800"
-                                >
-                                    {editingCategory ? 'Save Changes' : 'Create Category'}
-                                </button>
+                            <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
+                                <button type="button" onClick={() => setCategoryModalOpen(false)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+                                <button type="submit" className="h-10 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">{editingCategory ? 'Save changes' : 'Create category'}</button>
                             </div>
                         </form>
                     </div>

@@ -156,7 +156,7 @@ class AuthController extends Controller
 
         $has = fn (string $role): bool => in_array($role, $roles, true);
 
-        if ($has('institution-admin') || $has('academic-staff') || $has('institution-staff')) {
+        if ($has('institution-owner') || $has('institution-admin') || $has('academic-staff') || $has('institution-staff')) {
             return '/dashboard';
         }
 

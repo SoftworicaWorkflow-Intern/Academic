@@ -2,13 +2,10 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Lock the page so only inner panels scroll — prevents the left nav from moving */
 html,
 body,
-#app,
-#root {
-    height: 100%;
-    overflow: hidden;
+#app {
+    min-height: 100%;
 }
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';

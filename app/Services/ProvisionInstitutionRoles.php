@@ -13,6 +13,25 @@ class ProvisionInstitutionRoles
     public function definitions(): array
     {
         return [
+            'institution-owner' => [
+                'description' => 'Manage all institution operations, users, and role access.',
+                'permissions' => [
+                    'institution.access',
+                    'institution.users.manage',
+                    'institution.roles.manage',
+                    'students.manage',
+                    'teachers.manage',
+                    'staff.manage',
+                    'staff.salary.view',
+                    'academics.manage',
+                    'attendance.manage',
+                    'finance.manage',
+                    'finance.collect',
+                    'notices.manage',
+                    'marks.enter',
+                    'marks.publish',
+                ],
+            ],
             'institution-admin' => [
                 'description' => 'Manage institution operations, users, and role access.',
                 'permissions' => [
