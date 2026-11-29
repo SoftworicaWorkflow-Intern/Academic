@@ -73,7 +73,7 @@ class AcademicRecordController extends Controller
         $this->assertSession($validated['academic_session_id'] ?? null);
         $this->assertTeacher($validated['teacher_id'] ?? null);
 
-        return response()->json(['data' => Section::query()->create($validated)->load(['schoolClass', 'classTeacher.user'])], 201);
+        return response()->json(['data' => Section::query()->create($validated)->load(['schoolClass', 'classTeacher'])], 201);
     }
 
     public function updateSection(Request $request, int $section): JsonResponse
@@ -94,7 +94,7 @@ class AcademicRecordController extends Controller
         $this->assertTeacher($validated['teacher_id'] ?? null);
         $record->update($validated);
 
-        return response()->json(['data' => $record->fresh(['schoolClass', 'classTeacher.user'])]);
+        return response()->json(['data' => $record->fresh(['schoolClass', 'classTeacher'])]);
     }
 
     public function destroySection(int $section): JsonResponse
@@ -133,7 +133,7 @@ class AcademicRecordController extends Controller
     public function classSubjects(Request $request): JsonResponse
     {
         $rows = ClassSubject::query()
-            ->with(['subject', 'teacher.user', 'schoolClass'])
+            ->with(['subject', 'teacher', 'schoolClass'])
             ->when($request->filled('school_class_id'), fn ($q) => $q->where('school_class_id', $request->integer('school_class_id')))
             ->when($request->filled('academic_session_id'), fn ($q) => $q->where('academic_session_id', $request->integer('academic_session_id')))
             ->get();
@@ -169,7 +169,7 @@ class AcademicRecordController extends Controller
             $validated,
         );
 
-        return response()->json(['data' => $assignment->load(['subject', 'teacher.user', 'schoolClass'])]);
+        return response()->json(['data' => $assignment->load(['subject', 'teacher', 'schoolClass'])]);
     }
 
     public function destroyClassSubject(int $classSubject): JsonResponse
@@ -608,7 +608,7 @@ class AcademicRecordController extends Controller
     public function timetableEntries(Request $request): JsonResponse
     {
         $entries = TimetableEntry::query()
-            ->with(['schoolClass', 'section', 'subject', 'teacher.user', 'period', 'academicSession'])
+            ->with(['schoolClass', 'section', 'subject', 'teacher', 'period', 'academicSession'])
             ->when($request->filled('academic_session_id'), fn ($q) => $q->where('academic_session_id', $request->integer('academic_session_id')))
             ->when($request->filled('school_class_id'), fn ($q) => $q->where('school_class_id', $request->integer('school_class_id')))
             ->when($request->filled('section_id'), fn ($q) => $q->where('section_id', $request->integer('section_id')))
@@ -624,7 +624,7 @@ class AcademicRecordController extends Controller
         $this->assertTimetableConflicts($validated);
         $entry = TimetableEntry::query()->create($validated);
 
-        return response()->json(['data' => $entry->load(['schoolClass', 'section', 'subject', 'teacher.user', 'period'])], 201);
+        return response()->json(['data' => $entry->load(['schoolClass', 'section', 'subject', 'teacher', 'period'])], 201);
     }
 
     public function updateTimetableEntry(Request $request, int $timetableEntry): JsonResponse
@@ -634,7 +634,7 @@ class AcademicRecordController extends Controller
         $this->assertTimetableConflicts($validated, $entry->getKey());
         $entry->update($validated);
 
-        return response()->json(['data' => $entry->fresh(['schoolClass', 'section', 'subject', 'teacher.user', 'period'])]);
+        return response()->json(['data' => $entry->fresh(['schoolClass', 'section', 'subject', 'teacher', 'period'])]);
     }
 
     public function destroyTimetableEntry(int $timetableEntry): JsonResponse

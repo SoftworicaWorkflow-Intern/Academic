@@ -165,9 +165,9 @@ function Shell({
         .filter((group) => group.items.length > 0);
 
     return (
-        <div className={`flex h-full min-h-0 flex-col bg-[#f4f6f8] text-slate-900 lg:grid lg:overflow-hidden lg:grid-rows-[minmax(0,1fr)] ${collapsed ? 'lg:grid-cols-[76px_minmax(0,1fr)]' : 'lg:grid-cols-[272px_minmax(0,1fr)]'}`}>
+        <div className={`flex min-h-screen flex-col bg-[#f4f6f8] text-slate-900 lg:grid lg:grid-rows-[minmax(0,1fr)] ${collapsed ? 'lg:grid-cols-[76px_minmax(0,1fr)]' : 'lg:grid-cols-[272px_minmax(0,1fr)]'}`}>
             {open && <button className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden" aria-label="Close navigation" onClick={() => setOpen(false)} />}
-            <aside className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-slate-200 bg-[#f7f8fa] transition-transform lg:static lg:h-full lg:w-auto lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+            <aside className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-slate-200 bg-[#f7f8fa] transition-transform lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
                 <div className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white"><GraduationCap className="size-4" /></span>
                     {!collapsed && (
@@ -189,7 +189,7 @@ function Shell({
                 </div>}
                 <AppSidebar groups={filtered} collapsed={collapsed} onNavigate={() => setOpen(false)} />
             </aside>
-            <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain">
+            <div className="flex min-h-screen min-w-0 flex-1 flex-col">
                 <TopNavbar user={user} onOpenMenu={() => setOpen(true)} onLogout={logout} />
                 <motion.main initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 sm:px-6">
                     {children}
@@ -610,25 +610,51 @@ export function AcademicsPage() {
     );
 }
 
+interface AttendanceRow {
+    id: number;
+    attended_on: string;
+    status: string;
+    student?: { first_name: string; last_name: string; admission_number: string } | null;
+}
+
 export function AttendancePage() {
     const [students, setStudents] = useState<StudentRow[]>([]);
+    const [records, setRecords] = useState<AttendanceRow[]>([]);
     const [message, setMessage] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    function loadRecords() {
+        api.get<{ data: AttendanceRow[] }>('/api/institution/attendance')
+            .then(({ data }) => setRecords(data.data ?? []))
+            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load attendance.')));
+    }
 
     useEffect(() => {
-        api.get<{ data: StudentRow[] }>('/api/institution/students').then(({ data }) => setStudents(data.data));
+        api.get<{ data: StudentRow[] }>('/api/institution/students?per_page=100')
+            .then(({ data }) => setStudents(data.data ?? []))
+            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load students.')));
+        loadRecords();
     }, []);
 
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        setError(null);
         const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
-        await api.post('/api/institution/attendance', { ...payload, student_id: Number(payload.student_id) });
-        setMessage('Attendance saved.');
+        try {
+            await api.post('/api/institution/attendance', { ...payload, student_id: Number(payload.student_id) });
+            setMessage('Attendance saved.');
+            loadRecords();
+        } catch (reason: unknown) {
+            setMessage(null);
+            setError(getErrorMessage(reason, 'Unable to save attendance.'));
+        }
     }
 
     return (
         <>
             <PageTitle title="Student attendance" detail="One record per student per day. Saving again updates that day." />
             {message && <p className="mb-3 text-sm text-emerald-700">{message}</p>}
+            {error && <p className="mb-3 text-sm text-rose-700">{error}</p>}
             <Panel>
                 <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
                     <select name="student_id" required className={inputClass}>
@@ -644,6 +670,26 @@ export function AttendancePage() {
                     <button className="h-11 rounded-xl bg-blue-700 text-sm font-semibold text-white">Save</button>
                 </form>
             </Panel>
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-slate-500">
+                        <tr>
+                            {['Student', 'Admission number', 'Date', 'Status'].map((heading) => <th key={heading} className="px-4 py-3 font-medium">{heading}</th>)}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {records.map((record) => (
+                            <tr key={record.id} className="border-t border-slate-100">
+                                <td className="px-4 py-3">{record.student ? `${record.student.first_name} ${record.student.last_name}` : '—'}</td>
+                                <td className="px-4 py-3">{record.student?.admission_number ?? '—'}</td>
+                                <td className="px-4 py-3">{record.attended_on?.slice(0, 10)}</td>
+                                <td className="px-4 py-3 capitalize">{record.status}</td>
+                            </tr>
+                        ))}
+                        {records.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">No attendance saved yet.</td></tr>}
+                    </tbody>
+                </table>
+            </div>
         </>
     );
 }
