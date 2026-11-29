@@ -12,8 +12,13 @@ import {
     Bell,
     BookOpen,
     Building2,
-    ChevronRight,
+    ArrowRight,
+    Download,
+    Eye,
+    EyeOff,
+    FileText,
     GraduationCap,
+    KeyRound,
     LayoutDashboard,
     PanelLeftClose,
     PanelLeftOpen,
@@ -21,6 +26,9 @@ import {
     Search,
     Settings,
     ShieldCheck,
+    Pencil,
+    Trash2,
+    Upload,
     Users,
     Wallet,
     X,
@@ -51,75 +59,73 @@ export function publishAuth(value: AuthApi): void {
 }
 
 const platformNav: NavGroup[] = [
-    { label: 'Dashboard', icon: LayoutDashboard, items: [{ label: 'Dashboard', to: '/admin/dashboard' }] },
+    { label: 'Dashboard', icon: LayoutDashboard, items: [{ label: 'Dashboard', to: '/admin/dashboard', permission: 'platform.dashboard.view' }] },
     { label: 'Institution Management', icon: Building2, items: [
-        { label: 'Institutions', to: '/admin/institutions' },
-        { label: 'Add Institution', to: '/admin/institutions/create' },
-        { label: 'Institution Users', to: '/admin/users' },
-        { label: 'Institution Categories', to: '/admin/institution-categories' },
-    ] },
-    { label: 'Subscription Management', icon: Wallet, items: [
-        { label: 'Plans', to: '/admin/plans' },
-        { label: 'Subscriptions', to: '/admin/subscriptions' },
-        { label: 'Expiring Subscriptions', to: '/admin/subscriptions/expiring' },
+        { label: 'Institutions', to: '/admin/institutions', permission: 'platform.institutions.view' },
+        { label: 'Add Institution', to: '/admin/institutions/create', permission: 'platform.institutions.create' },
+        { label: 'Institution Users', to: '/admin/users', permission: 'platform.users.view' },
+        { label: 'Institution Categories', to: '/admin/institution-categories', permission: 'platform.institutions.view' },
     ] },
     { label: 'System Management', icon: Settings, items: [
-        { label: 'Module Management', to: '/admin/modules' },
-        { label: 'Roles & Permissions', to: '/admin/roles' },
-        { label: 'Support & Requests', to: '/admin/support' },
+        { label: 'Module Management', to: '/admin/modules', permission: 'platform.modules.view' },
+        { label: 'Roles & Permissions', to: '/admin/roles', permission: 'platform.roles.view' },
+        { label: 'Support & Requests', to: '/admin/support', permission: 'platform.support.view' },
     ] },
     { label: 'Reports & Monitoring', icon: Receipt, items: [
-        { label: 'Reports & Analytics', to: '/admin/reports' },
-        { label: 'Activity Logs', to: '/admin/activity-logs' },
+        { label: 'Reports & Analytics', to: '/admin/reports', permission: 'platform.reports.view' },
+        { label: 'Activity Logs', to: '/admin/activity-logs', permission: 'platform.activity.view' },
     ] },
     { label: 'Configuration', icon: ShieldCheck, items: [
-        { label: 'System Settings', to: '/admin/settings' },
-        { label: 'Backup & Maintenance', to: '/admin/maintenance' },
+        { label: 'System Settings', to: '/admin/settings', permission: 'platform.configuration.view' },
+        { label: 'Backup & Maintenance', to: '/admin/maintenance', permission: 'platform.configuration.view' },
     ] },
 ];
 
 const institutionNav: NavGroup[] = [
     { label: 'Dashboard', icon: LayoutDashboard, items: [{ label: 'Dashboard', to: '/dashboard' }] },
     { label: 'Student & Staff Management', icon: Users, items: [
-        { label: 'Students', to: '/students', permission: 'students.manage' },
-        { label: 'Staff Management', to: '/staff', permission: 'staff.manage' },
+        { label: 'Students', to: '/students', any: ['students.view', 'students.manage'] },
+        { label: 'Staff Management', to: '/staff', any: ['staff.view', 'staff.manage'] },
     ] },
     { label: 'Academic Management', icon: BookOpen, items: [
-        { label: 'Academics', to: '/academics', permission: 'academics.manage' },
-        { label: 'Classes & Sections', to: '/classes', permission: 'academics.manage' },
-        { label: 'Subjects', to: '/subjects', permission: 'academics.manage' },
-        { label: 'Timetable', to: '/timetable', permission: 'academics.manage' },
-        { label: 'Examinations', to: '/examinations', permission: 'marks.enter' },
-        { label: 'Marks & Results', to: '/marks', permission: 'marks.enter' },
+        { label: 'Academics', to: '/academics', any: ['academics.view', 'academics.manage'] },
+        { label: 'Classes & Sections', to: '/classes', any: ['academics.view', 'academics.manage'] },
+        { label: 'Subjects', to: '/subjects', any: ['academics.view', 'academics.manage'] },
+        { label: 'Timetable', to: '/timetable', any: ['academics.view', 'academics.manage'] },
+        { label: 'Examinations', to: '/examinations', any: ['marks.view', 'marks.enter', 'marks.manage'] },
+        { label: 'Marks & Results', to: '/marks', any: ['marks.view', 'marks.enter', 'marks.manage'] },
     ] },
     { label: 'Attendance', icon: Bell, items: [
-        { label: 'Student Attendance', to: '/attendance/students', permission: 'attendance.manage' },
-        { label: 'Teacher Attendance', to: '/attendance/teachers', permission: 'attendance.manage' },
-        { label: 'Attendance Reports', to: '/attendance/reports', permission: 'attendance.manage' },
+        { label: 'Student Attendance', to: '/attendance/students', any: ['attendance.view', 'attendance.manage'] },
+        { label: 'Teacher Attendance', to: '/attendance/teachers', any: ['attendance.view', 'attendance.manage'] },
+        { label: 'Attendance Reports', to: '/attendance/reports', any: ['attendance.view', 'attendance.manage'] },
     ] },
     { label: 'Accounting & Finance', icon: Wallet, items: [
-        { label: 'Fee Structures & Rules', to: '/fee-structures', permission: 'finance.manage' },
-        { label: 'Invoices', to: '/invoices', permission: 'finance.manage' },
-        { label: 'Payments', to: '/payments', any: ['finance.manage', 'finance.collect'] },
-        { label: 'Fee Collection', to: '/fee-collection', any: ['finance.manage', 'finance.collect'] },
-        { label: 'Outstanding Fees', to: '/outstanding-fees', any: ['finance.manage', 'finance.collect'] },
-        { label: 'Financial Reports', to: '/financial-reports', permission: 'finance.manage' },
+        { label: 'Fee Structures & Rules', to: '/fee-structures', any: ['finance.view', 'finance.manage'] },
+        { label: 'Invoices', to: '/invoices', any: ['finance.view', 'finance.manage'] },
+        { label: 'Payments', to: '/payments', any: ['finance.view', 'finance.manage', 'finance.collect'] },
+        { label: 'Fee Collection', to: '/fee-collection', any: ['finance.view', 'finance.manage', 'finance.collect'] },
+        { label: 'Outstanding Fees', to: '/outstanding-fees', any: ['finance.view', 'finance.manage', 'finance.collect'] },
+        { label: 'Financial Reports', to: '/financial-reports', any: ['finance.view', 'finance.manage'] },
     ] },
     { label: 'Communication', icon: Bell, items: [
-        { label: 'Notices', to: '/notices', permission: 'notices.manage' },
-        { label: 'Documents', to: '/documents', permission: 'notices.manage' },
+        { label: 'Notices', to: '/notices', any: ['notices.view', 'notices.manage'] },
+        { label: 'Documents', to: '/documents', any: ['notices.view', 'notices.manage'] },
     ] },
     { label: 'Administration', icon: Settings, items: [
-        { label: 'User Management', to: '/users', permission: 'institution-admin' },
-        { label: 'Roles & Permissions', to: '/roles', permission: 'institution-admin' },
+        { label: 'User Management', to: '/users', any: ['institution.users.view', 'institution.users.manage'] },
+        { label: 'Roles & Permissions', to: '/roles', any: ['institution.roles.view', 'institution.roles.manage'] },
         { label: 'Reports', to: '/reports' },
         { label: 'Settings', to: '/settings' },
     ] },
 ];
 
 export function PlatformApp() {
+    const { user } = useWorkspaceAuth();
+    const navigation = visibleGroups(platformNav, user?.permissions ?? [], user?.roles ?? []);
+
     return (
-        <Shell audience="platform" navigation={platformNav}>
+        <Shell audience="platform" navigation={navigation}>
             <Outlet />
         </Shell>
     );
@@ -284,6 +290,153 @@ export function PlatformHome() {
     );
 }
 
+export function PlatformReportsPage() {
+    const [dashboard, setDashboard] = useState<PlatformDashboard | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        api.get<{ data: PlatformDashboard }>('/api/admin/dashboard')
+            .then(({ data }) => setDashboard(data.data))
+            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load platform reports.')));
+    }, []);
+
+    if (error) {
+        return <Panel><p role="alert" className="text-sm text-rose-700">{error}</p></Panel>;
+    }
+
+    if (!dashboard) {
+        return <Panel><p className="text-sm text-slate-500">Loading platform reports…</p></Panel>;
+    }
+
+    const otherInstitutions = Math.max(0, dashboard.institutions_total - dashboard.schools_total - dashboard.colleges_total);
+    const inactiveUsers = Math.max(0, dashboard.users_total - dashboard.users_active);
+
+    return (
+        <>
+            <PageTitle title="Platform reports" detail="Current operational snapshot of institutions, user accounts, and subscriptions." />
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Metric label="Institutions" value={dashboard.institutions_total} />
+                <Metric label="Active users" value={dashboard.users_active} />
+                <Metric label="Active subscriptions" value={dashboard.subscriptions_active} />
+                <Metric label="MRR (NPR)" value={dashboard.monthly_recurring_revenue} />
+            </div>
+
+            <div className="mt-6 grid gap-4 lg:grid-cols-2">
+                <Panel>
+                    <h2 className="font-semibold text-slate-900">Institution profile</h2>
+                    <p className="mt-1 text-sm text-slate-500">Distribution by institution type and current status.</p>
+                    <div className="mt-5 grid gap-6 sm:grid-cols-2">
+                        <div>
+                            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">By type</h3>
+                            <ReportBreakdown
+                                total={dashboard.institutions_total}
+                                rows={[
+                                    { label: 'Schools', value: dashboard.schools_total },
+                                    { label: 'Colleges', value: dashboard.colleges_total },
+                                    { label: 'Other', value: otherInstitutions },
+                                ]}
+                            />
+                        </div>
+                        <div>
+                            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">By status</h3>
+                            <ReportBreakdown
+                                total={dashboard.institutions_total}
+                                rows={[
+                                    { label: 'Active', value: dashboard.institutions_active },
+                                    { label: 'Inactive or suspended', value: dashboard.institutions_inactive },
+                                ]}
+                            />
+                        </div>
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <h2 className="font-semibold text-slate-900">Account and subscription health</h2>
+                    <p className="mt-1 text-sm text-slate-500">Current totals from active platform records.</p>
+                    <div className="mt-4 divide-y divide-slate-100">
+                        <ReportRow label="Total user accounts" value={dashboard.users_total} />
+                        <ReportRow label="Inactive user accounts" value={inactiveUsers} />
+                        <ReportRow label="Active subscriptions at the 30-day expiry cutoff" value={dashboard.subscriptions_expiring} />
+                        <ReportRow label="Monthly recurring revenue" value={`NPR ${dashboard.monthly_recurring_revenue.toLocaleString()}`} />
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <h2 className="font-semibold text-slate-900">Recently added institutions</h2>
+                    <p className="mt-1 text-sm text-slate-500">Latest five institution records.</p>
+                    <div className="mt-3 overflow-x-auto">
+                        <table className="w-full text-left text-sm">
+                            <thead className="text-xs text-slate-500">
+                                <tr>
+                                    <th className="py-2 pr-3 font-medium">Institution</th>
+                                    <th className="py-2 pr-3 font-medium">Type</th>
+                                    <th className="py-2 font-medium">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {dashboard.recent_institutions.map((institution) => (
+                                    <tr key={institution.id} className="border-t border-slate-100">
+                                        <td className="py-3 pr-3">
+                                            <Link to={`/admin/institutions/${institution.id}`} className="font-medium text-blue-800 hover:text-blue-900">{institution.name}</Link>
+                                            <span className="block text-xs text-slate-500">{institution.institution_code}</span>
+                                        </td>
+                                        <td className="py-3 pr-3 capitalize text-slate-600">{institution.type}</td>
+                                        <td className="py-3 capitalize text-slate-600">{institution.status}</td>
+                                    </tr>
+                                ))}
+                                {dashboard.recent_institutions.length === 0 && (
+                                    <tr><td colSpan={3} className="py-4 text-slate-500">No institutions yet.</td></tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <h2 className="font-semibold text-slate-900">Report scope</h2>
+                    <p className="mt-2 text-sm leading-6 text-slate-600">
+                        These are current platform totals, not historical trends. The expiry count follows the dashboard filter: active subscriptions with an expiry date on or before 30 days from today.
+                    </p>
+                    <Link to="/admin/activity-logs" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:text-blue-800">
+                        Review activity logs <ArrowRight className="size-4" aria-hidden="true" />
+                    </Link>
+                </Panel>
+            </div>
+        </>
+    );
+}
+
+function ReportBreakdown({ rows, total }: { rows: Array<{ label: string; value: number }>; total: number }) {
+    return (
+        <div className="space-y-3">
+            {rows.map((row) => {
+                const percentage = total > 0 ? Math.min(100, (row.value / total) * 100) : 0;
+
+                return (
+                    <div key={row.label}>
+                        <div className="mb-1 flex justify-between gap-2 text-sm">
+                            <span className="text-slate-600">{row.label}</span>
+                            <span className="font-medium text-slate-800">{row.value.toLocaleString()}</span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                            <div className="h-full rounded-full bg-blue-600" style={{ width: `${percentage}%` }} />
+                        </div>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
+function ReportRow({ label, value }: { label: string; value: number | string }) {
+    return (
+        <div className="flex items-center justify-between gap-3 py-3 text-sm">
+            <span className="text-slate-600">{label}</span>
+            <span className="font-semibold text-slate-900">{typeof value === 'number' ? value.toLocaleString() : value}</span>
+        </div>
+    );
+}
+
 function Metric({ label, value }: { label: string; value?: number }) {
     return (
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -348,6 +501,23 @@ interface Plan {
     price_monthly: number;
     currency: string;
     modules: string[];
+}
+
+interface AdminSubscription {
+    id: number;
+    starts_on: string;
+    expires_on: string;
+    status: string;
+    price_monthly: number;
+    plan: { id: number; name: string } | null;
+    institution: { id: number; name: string } | null;
+}
+
+interface AdminSubscriptionPage {
+    data: AdminSubscription[];
+    current_page: number;
+    last_page: number;
+    total: number;
 }
 
 export function InstitutionCreate() {
@@ -455,25 +625,335 @@ export function InstitutionDetail() {
 
 export function PlansPage() {
     const [plans, setPlans] = useState<Plan[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        api.get<{ data: Plan[] }>('/api/admin/plans').then(({ data }) => setPlans(data.data));
+        api.get<{ data: Plan[] }>('/api/admin/plans')
+            .then(({ data }) => setPlans(data.data))
+            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load subscription plans.')))
+            .finally(() => setLoading(false));
     }, []);
+
+    const moduleCount = new Set(plans.flatMap((plan) => plan.modules)).size;
+    const prices = plans.map((plan) => plan.price_monthly);
+    const currencies = new Set(plans.map((plan) => plan.currency));
+    const priceRange = plans.length === 0
+        ? '—'
+        : currencies.size > 1
+            ? 'Multiple currencies'
+            : `${plans[0].currency} ${Math.min(...prices).toLocaleString()} – ${Math.max(...prices).toLocaleString()}`;
 
     return (
         <>
-            <PageTitle title="Subscription plans" detail="Prices are stored in NPR." />
-            <div className="grid gap-4 md:grid-cols-2">
-                {plans.map((plan) => (
-                    <Panel key={plan.id}>
-                        <h2 className="text-lg font-semibold">{plan.name}</h2>
-                        <p className="mt-1 text-sm text-slate-500">NPR {plan.price_monthly.toLocaleString()} / month</p>
-                        <p className="mt-3 text-sm text-slate-600">{plan.modules.join(', ')}</p>
-                    </Panel>
-                ))}
-            </div>
+            <PageTitle title="Subscription plans" detail="Compare the plans currently available for new institution subscriptions." />
+            {error && <Panel><p role="alert" className="text-sm text-rose-700">{error}</p></Panel>}
+            {!error && loading && <Panel><p className="text-sm text-slate-500">Loading available plans…</p></Panel>}
+            {!error && !loading && plans.length === 0 && (
+                <Panel><p className="text-sm text-slate-600">No active subscription plans are available.</p></Panel>
+            )}
+            {!error && !loading && plans.length > 0 && (
+                <>
+                    <div className="mb-5 grid gap-3 sm:grid-cols-3">
+                        {[
+                            ['Available plans', plans.length.toLocaleString()],
+                            ['Included modules', moduleCount.toLocaleString()],
+                            ['Monthly price range', priceRange],
+                        ].map(([label, value]) => (
+                            <div key={label} className="rounded-xl border border-slate-200 bg-white p-4">
+                                <p className="text-sm text-slate-500">{label}</p>
+                                <p className="mt-1 text-xl font-semibold text-slate-900">{value}</p>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="grid gap-4 lg:grid-cols-2">
+                        {plans.map((plan) => (
+                            <Panel key={plan.id}>
+                                <div className="flex items-start justify-between gap-3">
+                                    <div>
+                                        <h2 className="text-base font-semibold text-slate-900">{plan.name}</h2>
+                                        <p className="mt-1 text-sm text-slate-500">Currently available</p>
+                                    </div>
+                                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Active</span>
+                                </div>
+                                <p className="mt-5">
+                                    <span className="text-3xl font-semibold tracking-tight text-slate-900">{plan.currency} {plan.price_monthly.toLocaleString()}</span>
+                                    <span className="ml-2 text-sm text-slate-500">per month</span>
+                                </p>
+                                <div className="mt-5 border-t border-slate-100 pt-4">
+                                    <h3 className="text-sm font-semibold text-slate-800">Included modules <span className="font-normal text-slate-500">({plan.modules.length})</span></h3>
+                                    {plan.modules.length > 0 ? (
+                                        <div className="mt-3 flex flex-wrap gap-2">
+                                            {plan.modules.map((module) => (
+                                                <span key={module} className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium capitalize text-blue-700">
+                                                    {module.replaceAll('-', ' ').replaceAll('_', ' ')}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p className="mt-2 text-sm text-slate-500">No modules are assigned to this plan.</p>
+                                    )}
+                                </div>
+                            </Panel>
+                        ))}
+                    </div>
+
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+                        <p className="text-sm text-slate-600">Assign a plan when setting up an institution, or review existing subscriptions.</p>
+                        <div className="flex flex-wrap gap-2">
+                            <Link to="/admin/institutions/create" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800">Add institution</Link>
+                            <Link to="/admin/subscriptions" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">View subscriptions</Link>
+                        </div>
+                    </div>
+                </>
+            )}
         </>
     );
+}
+
+export function SubscriptionsPage({ expiringOnly = false }: { expiringOnly?: boolean }) {
+    const [pageData, setPageData] = useState<AdminSubscriptionPage | null>(null);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'other'>('all');
+    const [expiryFilter, setExpiryFilter] = useState<'all' | 'past_due' | 'upcoming'>('all');
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        let active = true;
+
+        setLoading(true);
+        setError(null);
+        api.get<AdminSubscriptionPage>('/api/admin/subscriptions', {
+            params: expiringOnly ? { page: currentPage, expiring: 1 } : { page: currentPage },
+        })
+            .then(({ data }) => {
+                if (active) {
+                    setPageData(data);
+                }
+            })
+            .catch((reason: unknown) => {
+                if (active) {
+                    setError(getErrorMessage(reason, 'Unable to load subscriptions.'));
+                }
+            })
+            .finally(() => {
+                if (active) {
+                    setLoading(false);
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [currentPage, expiringOnly]);
+
+    const rows = pageData?.data ?? [];
+    const activeCount = rows.filter((row) => row.status === 'active').length;
+    const pastDueCount = rows.filter((row) => getDaysUntilExpiry(row.expires_on) < 0).length;
+    const upcomingCount = rows.filter((row) => {
+        const daysUntilExpiry = getDaysUntilExpiry(row.expires_on);
+
+        return daysUntilExpiry >= 0 && daysUntilExpiry <= 30;
+    }).length;
+    const filteredRows = rows.filter((row) => {
+        const searchableText = `${row.institution?.name ?? ''} ${row.plan?.name ?? ''} ${row.status} ${row.starts_on} ${row.expires_on}`.toLowerCase();
+        const matchesSearch = searchableText.includes(search.toLowerCase());
+        const daysUntilExpiry = getDaysUntilExpiry(row.expires_on);
+        const matchesFilter = expiringOnly
+            ? expiryFilter === 'all'
+                || (expiryFilter === 'past_due' ? daysUntilExpiry < 0 : daysUntilExpiry >= 0 && daysUntilExpiry <= 30)
+            : statusFilter === 'all' || (statusFilter === 'active' ? row.status === 'active' : row.status !== 'active');
+
+        return matchesSearch && matchesFilter;
+    });
+
+    return (
+        <>
+            <PageTitle
+                title={expiringOnly ? 'Expiring subscriptions' : 'Subscriptions'}
+                detail={expiringOnly
+                    ? 'Active subscriptions at or before the 30-day expiry cutoff; past-due records are included.'
+                    : 'Review institution plans, monthly prices, and subscription terms.'}
+            />
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-slate-500">
+                    {expiringOnly ? 'Search and expiry filters apply to the current page.' : 'Amounts are shown in NPR. Search and status filters apply to the current page.'}
+                </p>
+                <Link
+                    to={expiringOnly ? '/admin/subscriptions' : '/admin/subscriptions/expiring'}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                    {expiringOnly ? 'All subscriptions' : 'Expiring subscriptions'}
+                </Link>
+            </div>
+
+            {error && <Panel><p role="alert" className="text-sm text-rose-700">{error}</p></Panel>}
+            {!error && loading && !pageData && <Panel><p className="text-sm text-slate-500">Loading subscriptions…</p></Panel>}
+            {!error && pageData && (
+                <>
+                    <div className="mb-5 grid gap-3 sm:grid-cols-3">
+                        {(expiringOnly
+                            ? [['Matching subscriptions', pageData.total], ['Past due on this page', pastDueCount], ['Due within 30 days on this page', upcomingCount]]
+                            : [['Total subscriptions', pageData.total], ['Records on this page', rows.length], ['Active on this page', activeCount]]
+                        ).map(([label, value]) => (
+                            <div key={label} className="rounded-xl border border-slate-200 bg-white p-4">
+                                <p className="text-sm text-slate-500">{label}</p>
+                                <p className="mt-1 text-xl font-semibold text-slate-900">{loading ? '—' : value}</p>
+                            </div>
+                        ))}
+                    </div>
+
+                    <Panel>
+                        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <h2 className="font-semibold text-slate-900">{expiringOnly ? 'Subscriptions approaching or past expiry' : 'Institution subscriptions'}</h2>
+                                <p className="mt-1 text-sm text-slate-500">Page {pageData.current_page} of {pageData.last_page}</p>
+                            </div>
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                                <input
+                                    aria-label={expiringOnly ? 'Search expiring subscriptions' : 'Search subscriptions'}
+                                    value={search}
+                                    onChange={(event) => setSearch(event.target.value)}
+                                    placeholder="Search institution or plan"
+                                    className="h-10 rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                                />
+                                <select
+                                    aria-label={expiringOnly ? 'Filter subscriptions by expiry' : 'Filter subscriptions by status'}
+                                    value={expiringOnly ? expiryFilter : statusFilter}
+                                    onChange={(event) => {
+                                        if (expiringOnly) {
+                                            setExpiryFilter(event.target.value as 'all' | 'past_due' | 'upcoming');
+                                        } else {
+                                            setStatusFilter(event.target.value as 'all' | 'active' | 'other');
+                                        }
+                                    }}
+                                    className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                                >
+                                    {expiringOnly ? (
+                                        <>
+                                            <option value="all">All expiry dates</option>
+                                            <option value="past_due">Past due</option>
+                                            <option value="upcoming">Due within 30 days</option>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <option value="all">All statuses</option>
+                                            <option value="active">Active</option>
+                                            <option value="other">Other statuses</option>
+                                        </>
+                                    )}
+                                </select>
+                            </div>
+                        </div>
+
+                        {filteredRows.length === 0 ? (
+                            <p className="py-8 text-center text-sm text-slate-500">
+                                {rows.length === 0
+                                    ? expiringOnly ? 'No active subscriptions are past due or due within the next 30 days.' : 'No subscriptions have been created.'
+                                    : 'No subscriptions match these filters on this page.'}
+                            </p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="text-slate-500">
+                                        <tr>
+                                            <th className="py-3 pr-4 font-medium">Institution</th>
+                                            <th className="py-3 pr-4 font-medium">Plan</th>
+                                            <th className="py-3 pr-4 font-medium">Monthly price</th>
+                                            <th className="py-3 pr-4 font-medium">Status</th>
+                                            <th className="py-3 pr-4 font-medium">Starts</th>
+                                            <th className="py-3 font-medium">{expiringOnly ? 'Expiry details' : 'Expires'}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredRows.map((subscription) => {
+                                            const daysUntilExpiry = getDaysUntilExpiry(subscription.expires_on);
+
+                                            return (
+                                            <tr key={subscription.id} className="border-t border-slate-100">
+                                                <td className="py-3 pr-4 font-medium text-slate-800">
+                                                    {subscription.institution ? (
+                                                        <Link to={`/admin/institutions/${subscription.institution.id}`} className="text-blue-800 hover:text-blue-900">
+                                                            {subscription.institution.name}
+                                                        </Link>
+                                                    ) : 'Unknown institution'}
+                                                </td>
+                                                <td className="py-3 pr-4 text-slate-600">{subscription.plan?.name ?? 'Unknown plan'}</td>
+                                                <td className="py-3 pr-4 whitespace-nowrap text-slate-700">NPR {subscription.price_monthly.toLocaleString()}</td>
+                                                <td className="py-3 pr-4">
+                                                    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${subscription.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                                                        {subscription.status.replaceAll('_', ' ')}
+                                                    </span>
+                                                </td>
+                                                <td className="py-3 pr-4 whitespace-nowrap text-slate-600">{new Date(subscription.starts_on).toLocaleDateString()}</td>
+                                                <td className="py-3 whitespace-nowrap">
+                                                    <span className="text-slate-700">{new Date(subscription.expires_on).toLocaleDateString()}</span>
+                                                    <span className={`mt-0.5 block text-xs ${daysUntilExpiry < 0 ? 'text-rose-700' : daysUntilExpiry <= 30 ? 'text-amber-700' : 'text-slate-500'}`}>
+                                                        {getExpiryLabel(daysUntilExpiry)}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+
+                        {pageData.last_page > 1 && (
+                            <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
+                                <p className="text-sm text-slate-500">Showing {rows.length} of {pageData.total} subscriptions</p>
+                                <div className="flex gap-2">
+                                    <button
+                                        type="button"
+                                        disabled={currentPage <= 1 || loading}
+                                        onClick={() => setCurrentPage((page) => page - 1)}
+                                        className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-50"
+                                    >
+                                        Previous
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={currentPage >= pageData.last_page || loading}
+                                        onClick={() => setCurrentPage((page) => page + 1)}
+                                        className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-50"
+                                    >
+                                        Next
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </Panel>
+                </>
+            )}
+        </>
+    );
+}
+
+function getDaysUntilExpiry(expiresOn: string): number {
+    const [year, month, day] = expiresOn.slice(0, 10).split('-').map(Number);
+    const expiryDate = Date.UTC(year, month - 1, day);
+    const today = new Date();
+    const todayDate = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+
+    return Math.round((expiryDate - todayDate) / 86_400_000);
+}
+
+function getExpiryLabel(daysUntilExpiry: number): string {
+    if (daysUntilExpiry < 0) {
+        const daysOverdue = Math.abs(daysUntilExpiry);
+
+        return `${daysOverdue} day${daysOverdue === 1 ? '' : 's'} overdue`;
+    }
+
+    if (daysUntilExpiry === 0) {
+        return 'Due today';
+    }
+
+    return `Due in ${daysUntilExpiry} day${daysUntilExpiry === 1 ? '' : 's'}`;
 }
 
 export { InstitutionHome } from './dashboard';
@@ -925,44 +1405,409 @@ export function PaymentsPage() {
     );
 }
 
-export function NoticesPage() {
-    const [notices, setNotices] = useState<Array<{ id: number; title: string; body: string }>>([]);
+export function DocumentsPage() {
+    const categories = [
+        ['policy', 'Policies'],
+        ['academic', 'Academic resources'],
+        ['forms', 'Forms & templates'],
+        ['circular', 'Circulars'],
+        ['other', 'Other'],
+    ] as const;
+    const [documents, setDocuments] = useState<Array<{
+        id: number;
+        title: string;
+        category: string;
+        description: string | null;
+        original_name: string;
+        mime_type: string | null;
+        file_size: number;
+        created_at: string;
+    }>>([]);
+    const [search, setSearch] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState('');
+    const [page, setPage] = useState(1);
+    const [lastPage, setLastPage] = useState(1);
+    const [total, setTotal] = useState(0);
+    const [loading, setLoading] = useState(true);
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [message, setMessage] = useState<string | null>(null);
+    const [viewing, setViewing] = useState<(typeof documents)[number] | null>(null);
+    const [editing, setEditing] = useState<(typeof documents)[number] | null>(null);
 
-    function load() {
-        api.get<{ data: Array<{ id: number; title: string; body: string }> }>('/api/institution/notices').then(({ data }) => setNotices(data.data));
+    async function loadDocuments(): Promise<void> {
+        setLoading(true);
+        setError(null);
+        try {
+            const { data } = await api.get<{ data: typeof documents; last_page: number; total: number }>('/api/institution/documents', {
+                params: { search: search || undefined, category: categoryFilter || undefined, page },
+            });
+            setDocuments(data.data);
+            setLastPage(data.last_page);
+            setTotal(data.total);
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to load institution documents.'));
+        } finally {
+            setLoading(false);
+        }
     }
 
     useEffect(() => {
-        load();
-    }, []);
+        void loadDocuments();
+    }, [search, categoryFilter, page]);
 
-    async function submit(event: FormEvent<HTMLFormElement>) {
+    async function uploadDocument(event: FormEvent<HTMLFormElement>): Promise<void> {
         event.preventDefault();
         const form = event.currentTarget;
-        await api.post('/api/institution/notices', Object.fromEntries(new FormData(form).entries()));
-        form.reset();
-        load();
+        setSubmitting(true);
+        setError(null);
+        setMessage(null);
+        try {
+            await api.post('/api/institution/documents', new FormData(form));
+            form.reset();
+            setMessage('Document uploaded.');
+            if (page !== 1) {
+                setPage(1);
+            } else {
+                await loadDocuments();
+            }
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to upload the document.'));
+        } finally {
+            setSubmitting(false);
+        }
+    }
+
+    async function updateDocument(event: FormEvent<HTMLFormElement>): Promise<void> {
+        event.preventDefault();
+        if (!editing) {
+            return;
+        }
+        const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
+        setSubmitting(true);
+        setError(null);
+        try {
+            await api.patch(`/api/institution/documents/${editing.id}`, payload);
+            setEditing(null);
+            setMessage('Document details updated.');
+            await loadDocuments();
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to update document details.'));
+        } finally {
+            setSubmitting(false);
+        }
+    }
+
+    async function deleteDocument(document: (typeof documents)[number]): Promise<void> {
+        if (!window.confirm(`Delete "${document.title}"? This also removes the uploaded file.`)) {
+            return;
+        }
+        setError(null);
+        setMessage(null);
+        try {
+            await api.delete(`/api/institution/documents/${document.id}`);
+            setMessage('Document deleted.');
+            if (documents.length === 1 && page > 1) {
+                setPage(page - 1);
+            } else {
+                await loadDocuments();
+            }
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to delete the document.'));
+        }
     }
 
     return (
-        <>
-            <PageTitle title="Notices" detail="Announcements published for this institution." />
+        <div className="space-y-5">
+            <PageTitle title="Institution documents" detail="A shared library for policies, academic resources, forms, and circulars. Staff personal documents remain in Staff Management." />
+            {message && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
+            {error && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
+            <div className="grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
+                <Panel>
+                    <div className="mb-5 flex items-center gap-3">
+                        <span className="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700"><Upload className="size-5" /></span>
+                        <div>
+                            <h2 className="font-semibold text-slate-900">Add a document</h2>
+                            <p className="text-sm text-slate-500">PDF, Office files, or images up to 10 MB.</p>
+                        </div>
+                    </div>
+                    <form onSubmit={uploadDocument} className="space-y-3">
+                        <label className="block text-sm">
+                            <span className="mb-1.5 block font-medium text-slate-700">Title</span>
+                            <input name="title" required maxLength={200} className={inputClass} />
+                        </label>
+                        <label className="block text-sm">
+                            <span className="mb-1.5 block font-medium text-slate-700">Category</span>
+                            <select name="category" required className={inputClass}>
+                                {categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </select>
+                        </label>
+                        <label className="block text-sm">
+                            <span className="mb-1.5 block font-medium text-slate-700">Description <span className="font-normal text-slate-400">(optional)</span></span>
+                            <textarea name="description" maxLength={2000} rows={3} className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100" />
+                        </label>
+                        <label className="block text-sm">
+                            <span className="mb-1.5 block font-medium text-slate-700">File</span>
+                            <input
+                                name="file"
+                                type="file"
+                                required
+                                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png"
+                                className="block w-full rounded-xl border border-slate-200 p-2 text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700"
+                            />
+                        </label>
+                        <button disabled={submitting} className="h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">
+                            {submitting ? 'Uploading…' : 'Upload document'}
+                        </button>
+                    </form>
+                </Panel>
+                <Panel>
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 className="font-semibold text-slate-900">Library</h2>
+                            <p className="mt-1 text-sm text-slate-500">{total} document{total === 1 ? '' : 's'}</p>
+                        </div>
+                        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                            <label className="relative block w-full sm:w-64">
+                                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                                <input aria-label="Search documents" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search documents" className={`${inputClass} pl-9`} />
+                            </label>
+                            <select aria-label="Filter by document category" value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); setPage(1); }} className={inputClass}>
+                                <option value="">All categories</option>
+                                {categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </select>
+                        </div>
+                    </div>
+                    {loading ? (
+                        <p className="py-8 text-center text-sm text-slate-500">Loading documents…</p>
+                    ) : documents.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center">
+                            <FileText className="mx-auto size-8 text-slate-300" />
+                            <p className="mt-3 text-sm font-medium text-slate-700">{search ? 'No matching documents' : 'No documents yet'}</p>
+                            <p className="mt-1 text-sm text-slate-500">Upload an institution resource to get started.</p>
+                        </div>
+                    ) : (
+                        <div className="divide-y divide-slate-100">
+                            {documents.map((document) => (
+                                <article key={document.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+                                    <div className="flex min-w-0 items-start gap-3">
+                                        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><FileText className="size-4" /></span>
+                                        <div className="min-w-0">
+                                            <h3 className="truncate text-sm font-semibold text-slate-800">{document.title}</h3>
+                                            <p className="mt-1 truncate text-xs text-slate-500">{document.original_name} · {formatDocumentSize(document.file_size)}</p>
+                                            <span className="mt-2 inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium capitalize text-slate-600">{categories.find(([value]) => value === document.category)?.[1] ?? document.category}</span>
+                                        </div>
+                                    </div>
+                                    <div className="flex shrink-0 flex-wrap gap-1 sm:justify-end">
+                                        <button type="button" onClick={() => setViewing(document)} aria-label={`View ${document.title}`} title="View details" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"><Eye className="size-4" /></button>
+                                        <button type="button" onClick={() => setEditing(document)} aria-label={`Edit ${document.title}`} title="Edit details" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-blue-700"><Pencil className="size-4" /></button>
+                                        <a href={`/api/institution/documents/${document.id}/download`} aria-label={`Download ${document.title}`} title="Download file" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-blue-700"><Download className="size-4" /></a>
+                                        <button type="button" onClick={() => void deleteDocument(document)} aria-label={`Delete ${document.title}`} title="Delete document" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700"><Trash2 className="size-4" /></button>
+                                    </div>
+                                </article>
+                            ))}
+                        </div>
+                    )}
+                    {!loading && lastPage > 1 && (
+                        <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
+                            <button type="button" disabled={page === 1} onClick={() => setPage((current) => current - 1)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 disabled:cursor-not-allowed disabled:opacity-50">Previous</button>
+                            <span className="text-sm text-slate-500">Page {page} of {lastPage}</span>
+                            <button type="button" disabled={page === lastPage} onClick={() => setPage((current) => current + 1)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 disabled:cursor-not-allowed disabled:opacity-50">Next</button>
+                        </div>
+                    )}
+                </Panel>
+            </div>
+            {viewing && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+                    <section role="dialog" aria-modal="true" aria-labelledby="document-view-title" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+                        <div className="flex items-start justify-between gap-4">
+                            <div>
+                                <h2 id="document-view-title" className="text-lg font-semibold text-slate-900">{viewing.title}</h2>
+                                <p className="mt-1 text-sm capitalize text-slate-500">{categories.find(([value]) => value === viewing.category)?.[1] ?? viewing.category}</p>
+                            </div>
+                            <button type="button" onClick={() => setViewing(null)} aria-label="Close document details" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X className="size-4" /></button>
+                        </div>
+                        {viewing.mime_type && ['image/jpeg', 'image/png'].includes(viewing.mime_type) && (
+                            <img
+                                src={`/api/institution/documents/${viewing.id}/preview`}
+                                alt={viewing.title}
+                                className="mt-5 max-h-80 w-full rounded-xl bg-slate-50 object-contain"
+                            />
+                        )}
+                        <dl className="mt-5 space-y-3 text-sm">
+                            <div><dt className="font-medium text-slate-500">File</dt><dd className="mt-1 text-slate-800">{viewing.original_name} · {formatDocumentSize(viewing.file_size)}</dd></div>
+                            <div><dt className="font-medium text-slate-500">Uploaded</dt><dd className="mt-1 text-slate-800">{new Date(viewing.created_at).toLocaleDateString()}</dd></div>
+                            <div><dt className="font-medium text-slate-500">Description</dt><dd className="mt-1 whitespace-pre-wrap text-slate-700">{viewing.description || 'No description provided.'}</dd></div>
+                        </dl>
+                        <a href={`/api/institution/documents/${viewing.id}/download`} className="mt-6 inline-flex h-10 items-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800"><Download className="size-4" /> Download file</a>
+                    </section>
+                </div>
+            )}
+            {editing && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+                    <section role="dialog" aria-modal="true" aria-labelledby="document-edit-title" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+                        <div className="mb-5 flex items-start justify-between gap-4">
+                            <div>
+                                <h2 id="document-edit-title" className="text-lg font-semibold text-slate-900">Edit document details</h2>
+                                <p className="mt-1 text-sm text-slate-500">{editing.original_name}</p>
+                            </div>
+                            <button type="button" onClick={() => setEditing(null)} aria-label="Close edit document" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X className="size-4" /></button>
+                        </div>
+                        <form onSubmit={updateDocument} className="space-y-3">
+                            <label className="block text-sm"><span className="mb-1.5 block font-medium text-slate-700">Title</span><input name="title" required maxLength={200} defaultValue={editing.title} className={inputClass} /></label>
+                            <label className="block text-sm"><span className="mb-1.5 block font-medium text-slate-700">Category</span><select name="category" required defaultValue={editing.category} className={inputClass}>{categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                            <label className="block text-sm"><span className="mb-1.5 block font-medium text-slate-700">Description</span><textarea name="description" maxLength={2000} rows={3} defaultValue={editing.description ?? ''} className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100" /></label>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button type="button" onClick={() => setEditing(null)} className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+                                <button disabled={submitting} className="h-10 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-60">{submitting ? 'Saving…' : 'Save changes'}</button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function formatDocumentSize(size: number): string {
+    if (size < 1024) {
+        return `${size} B`;
+    }
+    if (size < 1024 * 1024) {
+        return `${(size / 1024).toFixed(1)} KB`;
+    }
+
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function NoticesPage() {
+    type Notice = { id: number; title: string; body: string; published_at: string };
+    const [notices, setNotices] = useState<Notice[]>([]);
+    const [editing, setEditing] = useState<Notice | null>(null);
+    const [viewing, setViewing] = useState<Notice | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [message, setMessage] = useState<string | null>(null);
+
+    async function load(): Promise<void> {
+        setLoading(true);
+        setError(null);
+        try {
+            const { data } = await api.get<{ data: Notice[] }>('/api/institution/notices');
+            setNotices(data.data);
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to load notices.'));
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    useEffect(() => {
+        void load();
+    }, []);
+
+    async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const payload = Object.fromEntries(new FormData(form).entries());
+        setSubmitting(true);
+        setError(null);
+        setMessage(null);
+        try {
+            if (editing) {
+                await api.patch(`/api/institution/notices/${editing.id}`, payload);
+                setMessage('Notice updated.');
+                setEditing(null);
+            } else {
+                await api.post('/api/institution/notices', payload);
+                setMessage('Notice published.');
+            }
+            form.reset();
+            await load();
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to save the notice.'));
+        } finally {
+            setSubmitting(false);
+        }
+    }
+
+    async function deleteNotice(notice: Notice): Promise<void> {
+        if (!window.confirm(`Delete "${notice.title}"?`)) {
+            return;
+        }
+        setError(null);
+        setMessage(null);
+        try {
+            await api.delete(`/api/institution/notices/${notice.id}`);
+            setMessage('Notice deleted.');
+            if (editing?.id === notice.id) {
+                setEditing(null);
+            }
+            if (viewing?.id === notice.id) {
+                setViewing(null);
+            }
+            await load();
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to delete the notice.'));
+        }
+    }
+
+    return (
+        <div className="space-y-5">
+            <PageTitle title="Notices" detail="Publish and manage announcements for your institution." />
+            {message && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
+            {error && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
             <Panel>
-                <form onSubmit={submit} className="space-y-3">
-                    <input name="title" required placeholder="Title" className={inputClass} />
-                    <textarea name="body" required placeholder="Message" className="min-h-28 w-full rounded-xl border border-slate-200 p-3 text-sm" />
-                    <button className="h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">Publish</button>
+                <div className="mb-4">
+                    <h2 className="font-semibold text-slate-900">{editing ? 'Edit notice' : 'Publish a notice'}</h2>
+                    <p className="mt-1 text-sm text-slate-500">{editing ? 'Update the announcement details.' : 'Share an important update with your institution.'}</p>
+                </div>
+                <form key={editing?.id ?? 'new-notice'} onSubmit={submit} className="grid gap-3">
+                    <label className="block text-sm"><span className="mb-1.5 block font-medium text-slate-700">Title</span><input name="title" required maxLength={200} defaultValue={editing?.title ?? ''} className={inputClass} /></label>
+                    <label className="block text-sm"><span className="mb-1.5 block font-medium text-slate-700">Message</span><textarea name="body" required maxLength={5000} defaultValue={editing?.body ?? ''} className="min-h-28 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100" /></label>
+                    <div className="flex gap-2">
+                        <button disabled={submitting} className="h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60">{submitting ? 'Saving…' : editing ? 'Save changes' : 'Publish notice'}</button>
+                        {editing && <button type="button" onClick={() => setEditing(null)} className="h-11 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>}
+                    </div>
                 </form>
             </Panel>
-            <div className="mt-4 space-y-3">
-                {notices.map((notice) => (
+            <section className="space-y-3">
+                <div>
+                    <h2 className="font-semibold text-slate-900">Published notices</h2>
+                    <p className="mt-1 text-sm text-slate-500">{notices.length} notice{notices.length === 1 ? '' : 's'}</p>
+                </div>
+                {loading ? <p className="py-6 text-center text-sm text-slate-500">Loading notices…</p> : notices.length === 0 ? (
+                    <Panel><p className="text-sm text-slate-500">No notices have been published yet.</p></Panel>
+                ) : notices.map((notice) => (
                     <Panel key={notice.id}>
-                        <h2 className="font-semibold">{notice.title}</h2>
-                        <p className="mt-1 text-sm text-slate-600">{notice.body}</p>
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div className="min-w-0">
+                                <h3 className="font-semibold text-slate-900">{notice.title}</h3>
+                                <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600">{notice.body}</p>
+                                <p className="mt-3 text-xs text-slate-400">Published {new Date(notice.published_at).toLocaleDateString()}</p>
+                            </div>
+                            <div className="flex shrink-0 gap-1">
+                                <button type="button" onClick={() => setViewing(notice)} aria-label={`View ${notice.title}`} title="View notice" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"><Eye className="size-4" /></button>
+                                <button type="button" onClick={() => setEditing(notice)} aria-label={`Edit ${notice.title}`} title="Edit notice" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-blue-700"><Pencil className="size-4" /></button>
+                                <button type="button" onClick={() => void deleteNotice(notice)} aria-label={`Delete ${notice.title}`} title="Delete notice" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700"><Trash2 className="size-4" /></button>
+                            </div>
+                        </div>
                     </Panel>
                 ))}
-            </div>
-        </>
+            </section>
+            {viewing && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+                    <section role="dialog" aria-modal="true" aria-labelledby="notice-view-title" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+                        <div className="flex items-start justify-between gap-4">
+                            <div><h2 id="notice-view-title" className="text-lg font-semibold text-slate-900">{viewing.title}</h2><p className="mt-1 text-xs text-slate-500">Published {new Date(viewing.published_at).toLocaleString()}</p></div>
+                            <button type="button" onClick={() => setViewing(null)} aria-label="Close notice" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X className="size-4" /></button>
+                        </div>
+                        <p className="mt-5 whitespace-pre-wrap text-sm leading-6 text-slate-700">{viewing.body}</p>
+                    </section>
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -1191,20 +2036,109 @@ export function SettingsPage() {
     const { user } = useWorkspaceAuth();
 
     return (
-        <>
-            <PageTitle title="Profile and settings" detail="Institution context is taken from your account." />
-            <Panel>
-                <div className="flex items-start gap-3">
-                    <ShieldCheck className="mt-0.5 size-5 text-blue-700" />
-                    <div className="text-sm">
-                        <p className="font-medium">{user?.name}</p>
-                        <p className="text-slate-500">{user?.email}</p>
-                        <p className="mt-2 text-slate-600">{user?.institution?.name} · {user?.institution?.institution_code}</p>
-                        <p className="mt-2 inline-flex items-center gap-1 text-slate-500">Currency <ChevronRight className="size-3" /> NPR</p>
+        <div className="space-y-5">
+            <PageTitle title="Profile and settings" detail="Manage your account information and sign-in security." />
+            <div className="grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
+                <Panel>
+                    <div className="flex items-center gap-4 border-b border-slate-100 pb-5">
+                        <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-lg font-semibold text-blue-800">
+                            {user?.name?.slice(0, 1).toUpperCase() ?? '?'}
+                        </div>
+                        <div className="min-w-0">
+                            <p className="truncate text-lg font-semibold text-slate-900">{user?.name}</p>
+                            <p className="truncate text-sm text-slate-500">{user?.email}</p>
+                        </div>
                     </div>
+                    <div className="space-y-4 pt-5">
+                        <div>
+                            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Account type</p>
+                            <p className="mt-1 flex items-center gap-2 text-sm font-medium capitalize text-slate-700">
+                                <ShieldCheck className="size-4 text-blue-700" />
+                                {user?.roles.map((role) => role.replaceAll('-', ' ')).join(', ') || 'Account'}
+                            </p>
+                        </div>
+                        {user?.institution && (
+                            <div>
+                                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Institution</p>
+                                <p className="mt-1 flex items-center gap-2 text-sm font-medium text-slate-700">
+                                    <Building2 className="size-4 text-slate-400" />
+                                    {user.institution.name}
+                                </p>
+                                <p className="mt-1 pl-6 text-xs text-slate-500">Code: {user.institution.institution_code}</p>
+                            </div>
+                        )}
+                        <div className="flex items-center justify-between border-t border-slate-100 pt-4 text-sm">
+                            <span className="text-slate-500">Currency</span>
+                            <span className="font-medium text-slate-700">NPR</span>
+                        </div>
+                    </div>
+                </Panel>
+                <PasswordForm />
+            </div>
+        </div>
+    );
+}
+
+export function ReportsPage() {
+    const { user } = useWorkspaceAuth();
+    const availableReports = [
+        {
+            title: 'Financial reports',
+            detail: 'Review collections, outstanding balances, payment trends, and export financial data.',
+            to: '/financial-reports',
+            permission: 'finance.manage',
+            icon: Receipt,
+            tone: 'bg-emerald-50 text-emerald-700',
+        },
+        {
+            title: 'Attendance reports',
+            detail: 'Review recent student attendance records for this institution.',
+            to: '/attendance/reports',
+            permission: 'attendance.manage',
+            icon: Bell,
+            tone: 'bg-blue-50 text-blue-700',
+        },
+        {
+            title: 'Exam results',
+            detail: 'Review marks, grades, and result previews for examinations.',
+            to: '/marks',
+            permission: 'marks.enter',
+            icon: GraduationCap,
+            tone: 'bg-violet-50 text-violet-700',
+        },
+    ].filter((report) => user?.permissions.includes(report.permission));
+
+    return (
+        <>
+            <PageTitle title="Reports" detail="Choose a report to review current institution records and performance." />
+            {availableReports.length > 0 ? (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {availableReports.map((report) => {
+                        const Icon = report.icon;
+
+                        return (
+                            <Link
+                                key={report.to}
+                                to={report.to}
+                                className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                            >
+                                <span className={`flex size-11 items-center justify-center rounded-xl ${report.tone}`}>
+                                    <Icon className="size-5" />
+                                </span>
+                                <h2 className="mt-4 font-semibold text-slate-900">{report.title}</h2>
+                                <p className="mt-2 min-h-12 text-sm leading-6 text-slate-500">{report.detail}</p>
+                                <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-700 group-hover:text-blue-800">
+                                    View report <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
+                                </span>
+                            </Link>
+                        );
+                    })}
                 </div>
-            </Panel>
-            <PasswordForm />
+            ) : (
+                <Panel>
+                    <p className="text-sm text-slate-600">No reports are available for your account.</p>
+                </Panel>
+            )}
         </>
     );
 }
@@ -1226,18 +2160,67 @@ function PasswordForm() {
     }
 
     return (
-        <div className="mt-4">
-            <Panel>
-                <h2 className="mb-3 font-semibold">Change password</h2>
-                {message && <p className="mb-2 text-sm text-emerald-700">{message}</p>}
-                {error && <p className="mb-2 text-sm text-rose-700">{error}</p>}
-                <form onSubmit={submit} className="grid max-w-md gap-2">
-                    <input name="current_password" type="password" required placeholder="Current password" className={inputClass} />
-                    <input name="password" type="password" required minLength={8} placeholder="New password" className={inputClass} />
-                    <input name="password_confirmation" type="password" required placeholder="Confirm new password" className={inputClass} />
-                    <button className="h-11 rounded-xl bg-blue-700 text-sm font-semibold text-white">Update password</button>
-                </form>
-            </Panel>
-        </div>
+        <Panel>
+            <div className="mb-5 flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                    <KeyRound className="size-5" />
+                </div>
+                <div>
+                    <h2 className="font-semibold text-slate-900">Change password</h2>
+                    <p className="mt-1 text-sm text-slate-500">Use a strong password with at least 8 characters.</p>
+                </div>
+            </div>
+            {message && <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{message}</p>}
+            {error && <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
+            <form onSubmit={submit} className="grid gap-4">
+                <PasswordField name="current_password" label="Current password" autoComplete="current-password" />
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <PasswordField name="password" label="New password" autoComplete="new-password" minLength={8} />
+                    <PasswordField name="password_confirmation" label="Confirm new password" autoComplete="new-password" />
+                </div>
+                <button className="mt-1 h-11 w-fit rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
+                    Update password
+                </button>
+            </form>
+        </Panel>
+    );
+}
+
+function PasswordField({
+    name,
+    label,
+    autoComplete,
+    minLength,
+}: {
+    name: string;
+    label: string;
+    autoComplete: string;
+    minLength?: number;
+}) {
+    const [visible, setVisible] = useState(false);
+
+    return (
+        <label className="block text-sm">
+            <span className="mb-1.5 block font-medium text-slate-700">{label}</span>
+            <span className="relative block">
+                <input
+                    name={name}
+                    type={visible ? 'text' : 'password'}
+                    autoComplete={autoComplete}
+                    required
+                    minLength={minLength}
+                    className={`${inputClass} pr-12`}
+                />
+                <button
+                    type="button"
+                    aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+                    aria-pressed={visible}
+                    onClick={() => setVisible((current) => !current)}
+                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-blue-700"
+                >
+                    {visible ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+                </button>
+            </span>
+        </label>
     );
 }

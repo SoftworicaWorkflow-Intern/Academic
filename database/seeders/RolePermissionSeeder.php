@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Institution;
 use App\Services\ProvisionInstitutionRoles;
+use App\Services\RolePermissionCatalog;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -13,19 +14,24 @@ class RolePermissionSeeder extends Seeder
     public function run(): void
     {
         $provision = app(ProvisionInstitutionRoles::class);
+        $catalog = app(RolePermissionCatalog::class);
         $names = array_merge(
-            ['platform.access'],
-            array_unique(array_merge(...array_values($provision->definitions()))),
+            $catalog->permissionNames('platform'),
+            $catalog->permissionNames('institution'),
+            ...array_map(
+                fn (array $role): array => $role['permissions'],
+                array_values($provision->definitions()),
+            ),
         );
 
-        foreach ($names as $permissionName) {
+        foreach (array_unique($names) as $permissionName) {
             Permission::firstOrCreate([
                 'name' => $permissionName,
                 'guard_name' => 'web',
             ]);
         }
 
-        $this->ensurePlatformRoles();
+        $this->ensurePlatformRoles($catalog);
 
         foreach (Institution::query()->cursor() as $institution) {
             $provision->handle($institution);
@@ -34,16 +40,12 @@ class RolePermissionSeeder extends Seeder
         setPermissionsTeamId(null);
     }
 
-    private function ensurePlatformRoles(): void
+    private function ensurePlatformRoles(RolePermissionCatalog $catalog): void
     {
         setPermissionsTeamId((int) config('permission.platform_team_id'));
 
-        foreach ([
-            'platform-super-admin' => ['platform.access'],
-            'it-administrator' => ['platform.access'],
-            'it-support-staff' => ['platform.access'],
-        ] as $roleName => $permissions) {
-            $role = Role::query()
+        foreach ($catalog->platformRoleDefaults() as $roleName => $definition) {
+            $role = Role::withoutGlobalScope('active')
                 ->where('name', $roleName)
                 ->where('guard_name', 'web')
                 ->where('institution_id', (int) config('permission.platform_team_id'))
@@ -54,10 +56,20 @@ class RolePermissionSeeder extends Seeder
                     'name' => $roleName,
                     'guard_name' => 'web',
                     'institution_id' => (int) config('permission.platform_team_id'),
+                    'description' => $definition['description'],
+                    'is_system' => true,
                 ]);
-            }
 
-            $role->syncPermissions($permissions);
+                $role->syncPermissions($definition['permissions']);
+            } else {
+                if ($role->description === null) {
+                    $role->description = $definition['description'];
+                }
+
+                $role->is_system = true;
+                $role->save();
+                $role->givePermissionTo($definition['permissions']);
+            }
         }
     }
 }

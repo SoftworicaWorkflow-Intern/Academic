@@ -36,6 +36,19 @@ class DatabaseSeeder extends Seeder
         $platform->assignRole('platform-super-admin');
         setPermissionsTeamId(null);
 
+        $itAdministrator = User::query()->firstOrCreate(
+            ['email' => 'itadmin@campus.test'],
+            [
+                'name' => 'IT Administrator',
+                'username' => 'itadmin',
+                'password' => 'password',
+                'is_active' => true,
+            ],
+        );
+        setPermissionsTeamId((int) config('permission.platform_team_id'));
+        $itAdministrator->assignRole('it-administrator');
+        setPermissionsTeamId(null);
+
         $institution = Institution::query()->firstOrCreate(
             ['institution_code' => 'DEMO'],
             [

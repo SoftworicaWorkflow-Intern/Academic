@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\Notice;
 use App\Models\Payment;
+use App\Models\PaymentMethod;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Student;
@@ -23,6 +24,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Role;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class WorkspaceController extends Controller
 {
@@ -95,7 +98,7 @@ class WorkspaceController extends Controller
         return response()->json(['data' => $record]);
     }
 
-    public function studentPhoto(int $student): \Symfony\Component\HttpFoundation\StreamedResponse
+    public function studentPhoto(int $student): StreamedResponse
     {
         $record = Student::query()->findOrFail($student);
         abort_unless($record->photo_path && Storage::disk('local')->exists($record->photo_path), 404);
@@ -363,7 +366,7 @@ class WorkspaceController extends Controller
     {
         $invoiceModel = Invoice::query()->findOrFail($invoice);
 
-        $allowedMethods = \App\Models\PaymentMethod::query()
+        $allowedMethods = PaymentMethod::query()
             ->where('enabled', true)
             ->pluck('code')
             ->push('cash', 'bank', 'online', 'esewa', 'khalti')
@@ -390,7 +393,7 @@ class WorkspaceController extends Controller
         $validated = $request->validate([
             'reason' => ['required', 'string', 'max:255'],
         ]);
-        $record = \App\Models\Payment::query()->findOrFail($payment);
+        $record = Payment::query()->findOrFail($payment);
         $actor = $request->user();
         abort_unless($actor instanceof User, 401);
 
@@ -402,12 +405,12 @@ class WorkspaceController extends Controller
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
             'spent_on' => ['required', 'date'],
-            'paid_from' => ['required', \Illuminate\Validation\Rule::in(['cash', 'bank'])],
+            'paid_from' => ['required', Rule::in(['cash', 'bank'])],
             'description' => ['required', 'string', 'max:255'],
         ]);
         $actor = $request->user();
         abort_unless($actor instanceof User, 401);
-        $institutionId = app(\App\Services\InstitutionContext::class)->id();
+        $institutionId = app(InstitutionContext::class)->id();
         abort_if($institutionId === null, 403);
 
         return response()->json([
@@ -431,19 +434,27 @@ class WorkspaceController extends Controller
 
     public function institutionUsers(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->hasRole('institution-admin'), 403);
-        $institutionId = app(\App\Services\InstitutionContext::class)->id();
+        abort_unless(
+            $request->user()?->can('institution.users.view')
+            || $request->user()?->can('institution.users.manage'),
+            403,
+        );
+        $institutionId = app(InstitutionContext::class)->id();
 
         return response()->json([
-            'data' => \App\Models\User::query()->where('institution_id', $institutionId)->get(['id', 'name', 'email', 'username']),
+            'data' => User::query()->where('institution_id', $institutionId)->get(['id', 'name', 'email', 'username']),
         ]);
     }
 
     public function institutionRoles(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->hasRole('institution-admin'), 403);
-        $institutionId = app(\App\Services\InstitutionContext::class)->id();
-        $roles = \Spatie\Permission\Models\Role::query()
+        abort_unless(
+            $request->user()?->can('institution.roles.view')
+            || $request->user()?->can('institution.roles.manage'),
+            403,
+        );
+        $institutionId = app(InstitutionContext::class)->id();
+        $roles = Role::query()
             ->where('institution_id', $institutionId)
             ->with('permissions:id,name')
             ->get(['id', 'name', 'institution_id']);
@@ -456,6 +467,11 @@ class WorkspaceController extends Controller
         return response()->json(['data' => Notice::query()->latest()->get()]);
     }
 
+    public function showNotice(int $notice): JsonResponse
+    {
+        return response()->json(['data' => Notice::query()->findOrFail($notice)]);
+    }
+
     public function storeNotice(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -466,5 +482,25 @@ class WorkspaceController extends Controller
         $notice = Notice::query()->create($validated + ['published_at' => now()]);
 
         return response()->json(['data' => $notice], 201);
+    }
+
+    public function updateNotice(Request $request, int $notice): JsonResponse
+    {
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:200'],
+            'body' => ['required', 'string', 'max:5000'],
+        ]);
+        $record = Notice::query()->findOrFail($notice);
+
+        $record->update($validated);
+
+        return response()->json(['data' => $record->refresh()]);
+    }
+
+    public function destroyNotice(int $notice): JsonResponse
+    {
+        Notice::query()->findOrFail($notice)->delete();
+
+        return response()->json(['message' => 'Notice deleted.']);
     }
 }

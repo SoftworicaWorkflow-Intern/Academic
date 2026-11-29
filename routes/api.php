@@ -6,7 +6,9 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\FeeController;
 use App\Http\Controllers\Api\FinanceController;
 use App\Http\Controllers\Api\InstitutionController;
+use App\Http\Controllers\Api\InstitutionDocumentController;
 use App\Http\Controllers\Api\PasswordController;
+use App\Http\Controllers\Api\RoleManagementController;
 use App\Http\Controllers\Api\Staff\StaffAttendanceController;
 use App\Http\Controllers\Api\Staff\StaffController;
 use App\Http\Controllers\Api\Staff\StaffDepartmentController;
@@ -29,17 +31,29 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::prefix('admin')
         ->middleware(['platform.context', 'permission:platform.access'])
         ->group(function (): void {
-            Route::get('/dashboard', [DashboardController::class, 'platform'])->name('api.admin.dashboard');
-            Route::get('/plans', [InstitutionController::class, 'plans'])->name('api.admin.plans');
-            Route::get('/users', [InstitutionController::class, 'platformUsers']);
-            Route::get('/institution-categories', [InstitutionController::class, 'categories']);
-            Route::get('/subscriptions', [InstitutionController::class, 'subscriptions']);
-            Route::get('/modules', [InstitutionController::class, 'modules']);
-            Route::get('/activity-logs', [InstitutionController::class, 'activity']);
-            Route::get('/institutions', [InstitutionController::class, 'index'])->name('api.admin.institutions.index');
-            Route::post('/institutions', [InstitutionController::class, 'store'])->name('api.admin.institutions.store');
-            Route::get('/institutions/{institution}', [InstitutionController::class, 'show'])->name('api.admin.institutions.show');
-            Route::patch('/institutions/{institution}/status', [InstitutionController::class, 'updateStatus'])->name('api.admin.institutions.status');
+            Route::get('/dashboard', [DashboardController::class, 'platform'])->middleware('permission:platform.dashboard.view')->name('api.admin.dashboard');
+            Route::get('/plans', [InstitutionController::class, 'plans'])->middleware('permission:platform.configuration.view')->name('api.admin.plans');
+            Route::get('/users', [InstitutionController::class, 'platformUsers'])->middleware('permission:platform.users.view');
+            Route::get('/institution-categories', [InstitutionController::class, 'categories'])->middleware('permission:platform.institutions.view');
+            Route::get('/subscriptions', [InstitutionController::class, 'subscriptions'])->middleware('permission:platform.subscriptions.view');
+            Route::get('/modules', [InstitutionController::class, 'modules'])->middleware('permission:platform.modules.view');
+            Route::patch('/modules/{module}', [InstitutionController::class, 'updateModule'])->middleware('permission:platform.modules.edit')->whereNumber('module');
+            Route::get('/activity-logs', [InstitutionController::class, 'activity'])->middleware('permission:platform.activity.view');
+            Route::get('/roles/institutions', [RoleManagementController::class, 'institutions'])->middleware('permission:platform.roles.view');
+            Route::get('/roles/permissions', [RoleManagementController::class, 'permissions'])->middleware('permission:platform.roles.view');
+            Route::get('/roles', [RoleManagementController::class, 'index'])->middleware('permission:platform.roles.view');
+            Route::post('/roles', [RoleManagementController::class, 'store'])->middleware('permission:platform.roles.create');
+            Route::post('/roles/{role}/duplicate', [RoleManagementController::class, 'duplicate'])->middleware('permission:platform.roles.create')->whereNumber('role');
+            Route::get('/roles/{role}/users', [RoleManagementController::class, 'users'])->middleware('permission:platform.roles.view')->whereNumber('role');
+            Route::post('/roles/{role}/users', [RoleManagementController::class, 'assignUser'])->middleware('permission:platform.roles.edit')->whereNumber('role');
+            Route::delete('/roles/{role}/users/{user}', [RoleManagementController::class, 'removeUser'])->middleware('permission:platform.roles.edit')->whereNumber('role')->whereNumber('user');
+            Route::get('/roles/{role}', [RoleManagementController::class, 'show'])->middleware('permission:platform.roles.view')->whereNumber('role');
+            Route::match(['put', 'patch'], '/roles/{role}', [RoleManagementController::class, 'update'])->middleware('permission:platform.roles.edit')->whereNumber('role');
+            Route::delete('/roles/{role}', [RoleManagementController::class, 'destroy'])->middleware('permission:platform.roles.delete')->whereNumber('role');
+            Route::get('/institutions', [InstitutionController::class, 'index'])->middleware('permission:platform.institutions.view')->name('api.admin.institutions.index');
+            Route::post('/institutions', [InstitutionController::class, 'store'])->middleware('permission:platform.institutions.create')->name('api.admin.institutions.store');
+            Route::get('/institutions/{institution}', [InstitutionController::class, 'show'])->middleware('permission:platform.institutions.view')->name('api.admin.institutions.show');
+            Route::patch('/institutions/{institution}/status', [InstitutionController::class, 'updateStatus'])->middleware('permission:platform.institutions.edit')->name('api.admin.institutions.status');
         });
 
     Route::prefix('institution')
@@ -48,9 +62,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/dashboard', [DashboardController::class, 'institution'])->name('api.institution.dashboard');
             Route::get('/users', [WorkspaceController::class, 'institutionUsers']);
             Route::get('/roles', [WorkspaceController::class, 'institutionRoles']);
-            Route::get('/accountant/dashboard', [DashboardController::class, 'accountant'])->middleware('permission:finance.manage|finance.collect');
+            Route::get('/accountant/dashboard', [DashboardController::class, 'accountant'])->middleware('module.permission:finance');
 
-            Route::middleware('permission:students.manage')->group(function (): void {
+            Route::middleware('module.permission:students')->group(function (): void {
                 Route::get('/students', [WorkspaceController::class, 'students']);
                 Route::post('/students', [WorkspaceController::class, 'storeStudent']);
                 Route::post('/students/{student}', [WorkspaceController::class, 'updateStudent'])->whereNumber('student');
@@ -59,12 +73,12 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 Route::get('/students/{student}/photo', [WorkspaceController::class, 'studentPhoto'])->whereNumber('student');
             });
 
-            Route::middleware('permission:teachers.manage')->group(function (): void {
+            Route::middleware('module.permission:teachers')->group(function (): void {
                 Route::get('/teachers', [WorkspaceController::class, 'teachers']);
                 Route::post('/teachers', [WorkspaceController::class, 'storeTeacher']);
             });
 
-            Route::middleware('permission:staff.manage')->group(function (): void {
+            Route::middleware('module.permission:staff')->group(function (): void {
                 Route::get('/staff-summary', [StaffController::class, 'summary']);
                 Route::get('/staff', [StaffController::class, 'index']);
                 Route::post('/staff', [StaffController::class, 'store']);
@@ -88,7 +102,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 Route::delete('/staff-designations/{designation}', [StaffDesignationController::class, 'destroy'])->whereNumber('designation');
             });
 
-            Route::middleware('permission:staff.manage|attendance.manage')->group(function (): void {
+            Route::middleware('module.permission:staff,attendance')->group(function (): void {
                 Route::get('/staff-attendance', [StaffAttendanceController::class, 'index']);
                 Route::post('/staff-attendance', [StaffAttendanceController::class, 'store']);
                 Route::get('/staff-leaves', [StaffAttendanceController::class, 'leaves']);
@@ -96,12 +110,12 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 Route::patch('/staff-leaves/{leave}', [StaffAttendanceController::class, 'reviewLeave'])->whereNumber('leave');
             });
 
-            Route::middleware('permission:academics.manage|marks.enter')->group(function (): void {
+            Route::middleware('module.permission:academics,marks')->group(function (): void {
                 Route::get('/classes', [WorkspaceController::class, 'classes']);
                 Route::get('/subjects', [WorkspaceController::class, 'subjects']);
             });
 
-            Route::middleware('permission:academics.manage')->group(function (): void {
+            Route::middleware('module.permission:academics')->group(function (): void {
                 Route::get('/sessions', [WorkspaceController::class, 'sessions']);
                 Route::get('/academic-sessions', [AcademicRecordController::class, 'sessions']);
                 Route::post('/sessions', [WorkspaceController::class, 'storeSession']);
@@ -140,7 +154,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 Route::delete('/grading-scales/{gradingScale}', [AcademicRecordController::class, 'destroyGradingScale'])->whereNumber('gradingScale');
             });
 
-            Route::middleware('permission:marks.enter')->group(function (): void {
+            Route::middleware('module.permission:marks')->group(function (): void {
                 Route::get('/examinations', [AcademicRecordController::class, 'examinations']);
                 Route::post('/examinations', [AcademicRecordController::class, 'storeExamination']);
                 Route::patch('/examinations/{examination}', [AcademicRecordController::class, 'updateExamination'])->whereNumber('examination');
@@ -157,12 +171,12 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 Route::post('/examinations/{examination}/workflow', [AcademicRecordController::class, 'markWorkflow'])->whereNumber('examination');
             });
 
-            Route::middleware('permission:attendance.manage')->group(function (): void {
+            Route::middleware('module.permission:attendance')->group(function (): void {
                 Route::get('/attendance', [WorkspaceController::class, 'attendance']);
                 Route::post('/attendance', [WorkspaceController::class, 'storeAttendance']);
             });
 
-            Route::middleware('permission:finance.manage|finance.collect')->group(function (): void {
+            Route::middleware('module.permission:finance')->group(function (): void {
                 Route::get('/invoices', [FinanceController::class, 'invoices']);
                 Route::get('/invoices/{invoice}', [FinanceController::class, 'showInvoice'])->whereNumber('invoice');
                 Route::get('/payments', [FinanceController::class, 'payments']);
@@ -176,7 +190,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 Route::post('/outstanding-fees/{invoice}/reminders', [FinanceController::class, 'sendReminder'])->whereNumber('invoice');
             });
 
-            Route::middleware('permission:finance.manage')->group(function (): void {
+            Route::middleware('module.permission:finance')->group(function (): void {
                 Route::get('/fee-summary', [FeeController::class, 'summary']);
                 Route::get('/financial-reports', [FinanceController::class, 'reports']);
                 Route::get('/financial-reports/export', [FinanceController::class, 'exportReport']);
@@ -217,9 +231,20 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 Route::post('/invoices/{invoice}/payments', [FinanceController::class, 'storePayment'])->whereNumber('invoice');
             });
 
-            Route::middleware('permission:notices.manage')->group(function (): void {
+            Route::middleware('module.permission:notices')->group(function (): void {
                 Route::get('/notices', [WorkspaceController::class, 'notices']);
                 Route::post('/notices', [WorkspaceController::class, 'storeNotice']);
+                Route::get('/notices/{notice}', [WorkspaceController::class, 'showNotice'])->whereNumber('notice');
+                Route::patch('/notices/{notice}', [WorkspaceController::class, 'updateNotice'])->whereNumber('notice');
+                Route::delete('/notices/{notice}', [WorkspaceController::class, 'destroyNotice'])->whereNumber('notice');
+
+                Route::get('/documents', [InstitutionDocumentController::class, 'index']);
+                Route::post('/documents', [InstitutionDocumentController::class, 'store']);
+                Route::get('/documents/{institutionDocument}', [InstitutionDocumentController::class, 'show'])->whereNumber('institutionDocument');
+                Route::patch('/documents/{institutionDocument}', [InstitutionDocumentController::class, 'update'])->whereNumber('institutionDocument');
+                Route::get('/documents/{institutionDocument}/preview', [InstitutionDocumentController::class, 'preview'])->whereNumber('institutionDocument');
+                Route::get('/documents/{institutionDocument}/download', [InstitutionDocumentController::class, 'download'])->whereNumber('institutionDocument');
+                Route::delete('/documents/{institutionDocument}', [InstitutionDocumentController::class, 'destroy'])->whereNumber('institutionDocument');
             });
         });
 });

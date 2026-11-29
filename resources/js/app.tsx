@@ -44,17 +44,22 @@ import {
     InstitutionHome,
     InstitutionList,
     NoticesPage,
+    DocumentsPage,
     PlansPage,
     PlatformApp,
     PlatformHome,
+    PlatformReportsPage,
+    ReportsPage,
     SettingsPage,
     StudentsPage,
+    SubscriptionsPage,
     TeachersPage,
     publishAuth,
 } from './workspace';
 import { StaffPage } from './staff-page';
 import { AcademicSessionsPage, ClassesSectionsPage, SubjectsPage, TimetablePage, ExaminationsPage, MarksResultsPage } from './academic-modules';
-import { PendingPage, RecordPage } from './records';
+import { ActivityLogsPage, InstitutionRolesPage, InstitutionUsersPage, MaintenancePage, ModuleManagementPage, PendingPage, RecordPage, SupportCenterPage } from './records';
+import { RoleDetailsPage, RoleFormPage, RoleManagementPage } from './role-management';
 
 interface AuthContextValue {
     user: AuthUser | null;
@@ -152,16 +157,19 @@ function App() {
                         <Route path="/admin/plans" element={<PlansPage />} />
                         <Route path="/admin/users" element={<RecordPage title="Institution users" detail="Accounts across every institution." url="/api/admin/users" />} />
                         <Route path="/admin/institution-categories" element={<RecordPage title="Institution categories" detail="Counts use the institution type stored on each campus." url="/api/admin/institution-categories" />} />
-                        <Route path="/admin/subscriptions" element={<RecordPage title="Subscriptions" detail="Active and historical institution subscriptions." url="/api/admin/subscriptions" />} />
-                        <Route path="/admin/subscriptions/expiring" element={<RecordPage title="Expiring subscriptions" detail="Active subscriptions that end within 30 days." url="/api/admin/subscriptions?expiring=1" />} />
-                        <Route path="/admin/modules" element={<RecordPage title="Module management" detail="Modules enabled for each institution." url="/api/admin/modules" />} />
-                        <Route path="/admin/roles" element={<PendingPage title="Roles and permissions" detail="Platform roles are Platform Super Admin, IT Administrator, and IT Support. Institution roles are managed inside each school." />} />
-                        <Route path="/admin/support" element={<PendingPage title="Support and requests" detail="A support ticket inbox is not stored yet. Institution activity is available in Activity Logs." />} />
-                        <Route path="/admin/reports" element={<PlatformHome />} />
-                        <Route path="/admin/activity-logs" element={<RecordPage title="Activity logs" detail="Sensitive platform and institution actions." url="/api/admin/activity-logs" />} />
+                        <Route path="/admin/subscriptions" element={<SubscriptionsPage />} />
+                        <Route path="/admin/subscriptions/expiring" element={<SubscriptionsPage expiringOnly />} />
+                        <Route path="/admin/modules" element={<ModuleManagementPage />} />
+                        <Route path="/admin/roles" element={<RoleManagementPage />} />
+                        <Route path="/admin/roles/create" element={<RoleFormPage />} />
+                        <Route path="/admin/roles/:role/edit" element={<RoleFormPage />} />
+                        <Route path="/admin/roles/:role" element={<RoleDetailsPage />} />
+                        <Route path="/admin/support" element={<SupportCenterPage />} />
+                        <Route path="/admin/reports" element={<PlatformReportsPage />} />
+                        <Route path="/admin/activity-logs" element={<ActivityLogsPage />} />
                         <Route path="/admin/profile" element={<SettingsPage />} />
                         <Route path="/admin/settings" element={<SettingsPage />} />
-                        <Route path="/admin/maintenance" element={<PendingPage title="Backup and maintenance" detail="Scheduled backups are not configured in this environment. Database migrations remain the source of schema changes." />} />
+                        <Route path="/admin/maintenance" element={<MaintenancePage />} />
                     </Route>
                     <Route
                         element={
@@ -193,10 +201,10 @@ function App() {
                         <Route path="/financial-reports" element={<FinancialReportsPage />} />
                         <Route path="/accounting/reports" element={<FinancialReportsPage />} />
                         <Route path="/notices" element={<NoticesPage />} />
-                        <Route path="/documents" element={<PendingPage title="Documents" detail="Document storage for this institution is not enabled yet." />} />
-                        <Route path="/users" element={<RecordPage title="User management" detail="People who can sign in to this institution." url="/api/institution/users" />} />
-                        <Route path="/roles" element={<RecordPage title="Roles and permissions" detail="Roles configured for this institution." url="/api/institution/roles" />} />
-                        <Route path="/reports" element={<InstitutionHome />} />
+                        <Route path="/documents" element={<DocumentsPage />} />
+                        <Route path="/users" element={<InstitutionUsersPage />} />
+                        <Route path="/roles" element={<InstitutionRolesPage />} />
+                        <Route path="/reports" element={<ReportsPage />} />
                         <Route path="/bill-settings" element={<FeeManagementPage />} />
                         <Route path="/accountant/dashboard" element={<AccountantPage />} />
                         <Route path="/teacher/dashboard" element={<MarksResultsPage />} />

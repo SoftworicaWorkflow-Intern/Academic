@@ -21,23 +21,22 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Carbon;
 
 class DemoDataSeeder extends Seeder
 {
     public function run(): void
     {
-        $institution   = Institution::query()->where('institution_code', 'DEMO')->firstOrFail();
+        $institution = Institution::query()->where('institution_code', 'DEMO')->firstOrFail();
         $institutionId = $institution->getKey();
 
         // ── Academic session ──────────────────────────────────────────────────
         $session = AcademicSession::query()->updateOrCreate(
             ['institution_id' => $institutionId, 'code' => '2082-83'],
             [
-                'name'       => 'Academic Year 2082-83',
-                'starts_on'  => '2026-04-14',
-                'ends_on'    => '2027-04-13',
-                'status'     => 'active',
+                'name' => 'Academic Year 2082-83',
+                'starts_on' => '2026-04-14',
+                'ends_on' => '2027-04-13',
+                'status' => 'active',
                 'is_current' => true,
             ]
         );
@@ -61,31 +60,31 @@ class DemoDataSeeder extends Seeder
             $classes[$cd['code']] = SchoolClass::query()->updateOrCreate(
                 ['institution_id' => $institutionId, 'code' => $cd['code']],
                 [
-                    'institution_id'      => $institutionId,
-                    'name'                => $cd['name'],
-                    'code'                => $cd['code'],
-                    'level'               => $cd['level'],
+                    'institution_id' => $institutionId,
+                    'name' => $cd['name'],
+                    'code' => $cd['code'],
+                    'level' => $cd['level'],
                     'academic_session_id' => $session->getKey(),
-                    'status'              => 'active',
-                    'default_capacity'    => 40,
+                    'status' => 'active',
+                    'default_capacity' => 40,
                 ]
             );
         }
 
-        $sections    = [];
-        $classCodes  = array_keys($classes);
+        $sections = [];
+        $classCodes = array_keys($classes);
         foreach ($classCodes as $code) {
             foreach (['A', 'B'] as $sec) {
-                $sections[$code . $sec] = Section::query()->updateOrCreate(
+                $sections[$code.$sec] = Section::query()->updateOrCreate(
                     ['institution_id' => $institutionId, 'school_class_id' => $classes[$code]->getKey(), 'code' => $sec],
                     [
-                        'institution_id'      => $institutionId,
-                        'school_class_id'     => $classes[$code]->getKey(),
+                        'institution_id' => $institutionId,
+                        'school_class_id' => $classes[$code]->getKey(),
                         'academic_session_id' => $session->getKey(),
-                        'name'                => 'Section ' . $sec,
-                        'code'                => $sec,
-                        'capacity'            => 40,
-                        'status'              => 'active',
+                        'name' => 'Section '.$sec,
+                        'code' => $sec,
+                        'capacity' => 40,
+                        'status' => 'active',
                     ]
                 );
             }
@@ -109,7 +108,7 @@ class DemoDataSeeder extends Seeder
         }
 
         // ── Departments & Designations ────────────────────────────────────────
-        $departments  = [];
+        $departments = [];
         foreach (['Academic', 'Administration', 'Support', 'Finance'] as $dept) {
             $departments[$dept] = StaffDepartment::query()->updateOrCreate(
                 ['institution_id' => $institutionId, 'name' => $dept],
@@ -141,13 +140,13 @@ class DemoDataSeeder extends Seeder
                 ['institution_id' => $institutionId, 'employee_code' => $code],
                 [
                     'institution_id' => $institutionId,
-                    'first_name'     => $fn,
-                    'last_name'      => $ln,
-                    'employee_code'  => $code,
-                    'department'     => $dept,
-                    'email'          => strtolower($fn . '.' . $ln) . '@demo.school',
-                    'phone'          => '98' . rand(10000000, 99999999),
-                    'status'         => 'active',
+                    'first_name' => $fn,
+                    'last_name' => $ln,
+                    'employee_code' => $code,
+                    'department' => $dept,
+                    'email' => strtolower($fn.'.'.$ln).'@demo.school',
+                    'phone' => '98'.rand(10000000, 99999999),
+                    'status' => 'active',
                 ]
             );
         }
@@ -165,18 +164,18 @@ class DemoDataSeeder extends Seeder
             $staffMembers[] = Staff::query()->updateOrCreate(
                 ['institution_id' => $institutionId, 'employee_id' => $eid],
                 [
-                    'institution_id'    => $institutionId,
-                    'employee_id'       => $eid,
-                    'first_name'        => $fn,
-                    'last_name'         => $ln,
-                    'email'             => strtolower($fn . '.' . $ln) . '@demo.school',
-                    'personal_phone'    => '98' . rand(10000000, 99999999),
-                    'department_id'     => $departments[$dept]->getKey(),
-                    'designation_id'    => $designations[$desig]->getKey(),
-                    'employment_type'   => 'permanent',
+                    'institution_id' => $institutionId,
+                    'employee_id' => $eid,
+                    'first_name' => $fn,
+                    'last_name' => $ln,
+                    'email' => strtolower($fn.'.'.$ln).'@demo.school',
+                    'personal_phone' => '98'.rand(10000000, 99999999),
+                    'department_id' => $departments[$dept]->getKey(),
+                    'designation_id' => $designations[$desig]->getKey(),
+                    'employment_type' => 'permanent',
                     'employment_status' => 'active',
-                    'joining_date'      => now()->subYears(rand(1, 5))->format('Y-m-d'),
-                    'basic_salary'      => rand(20000, 60000),
+                    'joining_date' => now()->subYears(rand(1, 5))->format('Y-m-d'),
+                    'basic_salary' => rand(20000, 60000),
                 ]
             );
         }
@@ -199,78 +198,78 @@ class DemoDataSeeder extends Seeder
         // ── Fee Structures (one per class) ────────────────────────────────────
         $feeStructures = [];
         foreach ($classCodes as $code) {
-            $level  = (int) filter_var($code, FILTER_SANITIZE_NUMBER_INT);
+            $level = (int) filter_var($code, FILTER_SANITIZE_NUMBER_INT);
             $amount = 1200 + ($level * 200);
             $feeStructures[$code] = FeeStructure::query()->updateOrCreate(
                 [
-                    'institution_id'      => $institutionId,
-                    'school_class_id'     => $classes[$code]->getKey(),
+                    'institution_id' => $institutionId,
+                    'school_class_id' => $classes[$code]->getKey(),
                     'academic_session_id' => $session->getKey(),
                 ],
                 [
-                    'institution_id'      => $institutionId,
-                    'school_class_id'     => $classes[$code]->getKey(),
+                    'institution_id' => $institutionId,
+                    'school_class_id' => $classes[$code]->getKey(),
                     'academic_session_id' => $session->getKey(),
-                    'fee_category_id'     => $feeCategories['TUI']->getKey(),
-                    'name'                => 'Monthly Fee - ' . $classes[$code]->name,
-                    'amount'              => $amount,
-                    'billing_type'        => 'monthly',
-                    'is_active'           => true,
+                    'fee_category_id' => $feeCategories['TUI']->getKey(),
+                    'name' => 'Monthly Fee - '.$classes[$code]->name,
+                    'amount' => $amount,
+                    'billing_type' => 'monthly',
+                    'is_active' => true,
                 ]
             );
         }
 
         // ── Students ──────────────────────────────────────────────────────────
-        $maleNames   = ['Aarav', 'Aditya', 'Amit', 'Anish', 'Arjun', 'Bibek', 'Bikash', 'Binit',
-                        'Deepak', 'Dipesh', 'Gaurav', 'Govinda', 'Hemant', 'Kiran', 'Kishor',
-                        'Manish', 'Nabin', 'Niraj', 'Pawan', 'Pradip', 'Rahul', 'Rajesh',
-                        'Rohan', 'Sachin', 'Sandip', 'Sanjay', 'Santosh', 'Saroj', 'Shyam'];
+        $maleNames = ['Aarav', 'Aditya', 'Amit', 'Anish', 'Arjun', 'Bibek', 'Bikash', 'Binit',
+            'Deepak', 'Dipesh', 'Gaurav', 'Govinda', 'Hemant', 'Kiran', 'Kishor',
+            'Manish', 'Nabin', 'Niraj', 'Pawan', 'Pradip', 'Rahul', 'Rajesh',
+            'Rohan', 'Sachin', 'Sandip', 'Sanjay', 'Santosh', 'Saroj', 'Shyam'];
         $femaleNames = ['Anita', 'Anjali', 'Asha', 'Bina', 'Deepa', 'Gita', 'Kamala', 'Kavita',
-                        'Laxmi', 'Maya', 'Nisha', 'Poonam', 'Priya', 'Rupa', 'Sabina', 'Sarita',
-                        'Sita', 'Sunita', 'Sweta', 'Uma'];
-        $lastNames   = ['Adhikari', 'Bhandari', 'Bhattarai', 'Dahal', 'Ghimire', 'Gurung',
-                        'Karki', 'Khatri', 'Lamichhane', 'Limbu', 'Magar', 'Pandey', 'Paudel',
-                        'Rai', 'Sharma', 'Shrestha', 'Tamang', 'Thapa', 'Tiwari', 'Upreti'];
+            'Laxmi', 'Maya', 'Nisha', 'Poonam', 'Priya', 'Rupa', 'Sabina', 'Sarita',
+            'Sita', 'Sunita', 'Sweta', 'Uma'];
+        $lastNames = ['Adhikari', 'Bhandari', 'Bhattarai', 'Dahal', 'Ghimire', 'Gurung',
+            'Karki', 'Khatri', 'Lamichhane', 'Limbu', 'Magar', 'Pandey', 'Paudel',
+            'Rai', 'Sharma', 'Shrestha', 'Tamang', 'Thapa', 'Tiwari', 'Upreti'];
 
         $students = [];
-        $admNum   = 1001;
+        $admNum = 1001;
 
         foreach ($classCodes as $code) {
-            $class   = $classes[$code];
-            $section = $sections[$code . 'A'] ?? null;
+            $class = $classes[$code];
+            $section = $sections[$code.'A'] ?? null;
 
             for ($i = 0; $i < rand(18, 28); $i++) {
                 $gender = $i % 5 < 3 ? 'male' : 'female';
-                $fn     = $gender === 'male'
+                $fn = $gender === 'male'
                     ? $maleNames[array_rand($maleNames)]
                     : $femaleNames[array_rand($femaleNames)];
-                $ln     = $lastNames[array_rand($lastNames)];
+                $ln = $lastNames[array_rand($lastNames)];
 
                 // Check if admission number already exists
                 $existing = Student::query()
                     ->where('institution_id', $institutionId)
-                    ->where('admission_number', 'ADM-' . $admNum)
+                    ->where('admission_number', 'ADM-'.$admNum)
                     ->first();
 
-                if (!$existing) {
-                    $admDate    = now()->subMonths(rand(1, 10))->subDays(rand(0, 29));
+                if (! $existing) {
+                    $admDate = now()->subMonths(rand(1, 10))->subDays(rand(0, 29));
                     $students[] = Student::query()->create([
-                        'institution_id'      => $institutionId,
-                        'school_class_id'     => $class->getKey(),
-                        'section_id'          => $section?->getKey(),
+                        'institution_id' => $institutionId,
+                        'school_class_id' => $class->getKey(),
+                        'section_id' => $section?->getKey(),
                         'academic_session_id' => $session->getKey(),
-                        'admission_number'    => 'ADM-' . $admNum,
-                        'roll_number'         => $i + 1,
-                        'first_name'          => $fn,
-                        'last_name'           => $ln,
-                        'gender'              => $gender,
-                        'date_of_birth'       => now()->subYears(rand(5, 16))->format('Y-m-d'),
-                        'email'               => strtolower($fn . '.' . $admNum) . '@student.demo',
-                        'phone'               => '98' . rand(10000000, 99999999),
-                        'status'              => 'active',
-                        'admission_date'      => $admDate->format('Y-m-d'),
-                        'guardian_name'       => $lastNames[array_rand($lastNames)] . ' ' . $ln,
-                        'guardian_phone'      => '98' . rand(10000000, 99999999),
+                        'admission_number' => 'ADM-'.$admNum,
+                        'roll_number' => $i + 1,
+                        'first_name' => $fn,
+                        'last_name' => $ln,
+                        'gender' => $gender,
+                        'date_of_birth' => now()->subYears(rand(5, 16))->format('Y-m-d'),
+                        'email' => strtolower($fn.'.'.$admNum).'@student.demo',
+                        'phone' => '98'.rand(10000000, 99999999),
+                        'status' => 'active',
+                        'admission_date' => $admDate->format('Y-m-d'),
+                        'guardian_name' => $lastNames[array_rand($lastNames)].' '.$ln,
+                        'guardian_phone' => '98'.rand(10000000, 99999999),
                     ]);
                 } else {
                     $students[] = $existing;
@@ -293,12 +292,12 @@ class DemoDataSeeder extends Seeder
                     ->where('student_id', $student->getKey())
                     ->whereDate('attended_on', $dateStr)
                     ->exists();
-                if (!$exists) {
+                if (! $exists) {
                     AttendanceRecord::query()->create([
                         'institution_id' => $institutionId,
-                        'student_id'     => $student->getKey(),
-                        'attended_on'    => $dateStr,
-                        'status'         => $attStatuses[array_rand($attStatuses)],
+                        'student_id' => $student->getKey(),
+                        'attended_on' => $dateStr,
+                        'status' => $attStatuses[array_rand($attStatuses)],
                     ]);
                 }
             }
@@ -318,12 +317,12 @@ class DemoDataSeeder extends Seeder
                     ->where('staff_id', $staff->getKey())
                     ->whereDate('attended_on', $dateStr)
                     ->exists();
-                if (!$exists) {
+                if (! $exists) {
                     StaffAttendanceRecord::query()->create([
                         'institution_id' => $institutionId,
-                        'staff_id'       => $staff->getKey(),
-                        'attended_on'    => $dateStr,
-                        'status'         => $staffAttStatuses[array_rand($staffAttStatuses)],
+                        'staff_id' => $staff->getKey(),
+                        'attended_on' => $dateStr,
+                        'status' => $staffAttStatuses[array_rand($staffAttStatuses)],
                     ]);
                 }
             }
@@ -342,12 +341,12 @@ class DemoDataSeeder extends Seeder
                     break;
                 }
             }
-            $structure  = $feeStructures[$classCode ?? 'C1'] ?? reset($feeStructures);
+            $structure = $feeStructures[$classCode ?? 'C1'] ?? reset($feeStructures);
             $monthlyAmt = $structure->amount;
 
             for ($m = 5; $m >= 0; $m--) {
                 $monthDate = now()->subMonths($m)->startOfMonth();
-                $dueDate   = $monthDate->copy()->endOfMonth();
+                $dueDate = $monthDate->copy()->endOfMonth();
 
                 $exists = Invoice::query()
                     ->where('institution_id', $institutionId)
@@ -358,67 +357,75 @@ class DemoDataSeeder extends Seeder
                     continue;
                 }
 
-                $rand    = rand(1, 100);
-                $status  = $m >= 2
+                $rand = rand(1, 100);
+                $status = $m >= 2
                     ? ($rand <= 85 ? 'paid' : ($rand <= 95 ? 'partial' : 'open'))
                     : ($rand <= 55 ? 'paid' : ($rand <= 75 ? 'partial' : 'open'));
                 $paidAmt = match ($status) {
-                    'paid'    => $monthlyAmt,
+                    'paid' => $monthlyAmt,
                     'partial' => (int) ($monthlyAmt * (rand(30, 70) / 100)),
-                    default   => 0,
+                    default => 0,
                 };
 
                 $invoice = Invoice::query()->create([
-                    'institution_id'      => $institutionId,
-                    'student_id'          => $student->getKey(),
-                    'fee_structure_id'    => $structure->getKey(),
-                    'fee_category_id'     => $feeCategories['TUI']->getKey(),
-                    'school_class_id'     => $student->school_class_id,
+                    'institution_id' => $institutionId,
+                    'student_id' => $student->getKey(),
+                    'fee_structure_id' => $structure->getKey(),
+                    'fee_category_id' => $feeCategories['TUI']->getKey(),
+                    'school_class_id' => $student->school_class_id,
                     'academic_session_id' => $session->getKey(),
-                    'number'              => 'INV-' . str_pad($invoiceNum++, 5, '0', STR_PAD_LEFT),
-                    'description'         => 'Monthly Tuition Fee - ' . $monthDate->format('F Y'),
-                    'issued_on'           => $monthDate->format('Y-m-d'),
-                    'due_on'              => $dueDate->format('Y-m-d'),
-                    'period_on'           => $monthDate->format('Y-m-d'),
-                    'amount'              => $monthlyAmt,
-                    'base_amount'         => $monthlyAmt,
-                    'discount_amount'     => 0,
-                    'late_fee_amount'     => 0,
-                    'paid_amount'         => $paidAmt,
-                    'status'              => $status,
+                    'number' => 'INV-'.str_pad($invoiceNum++, 5, '0', STR_PAD_LEFT),
+                    'description' => 'Monthly Tuition Fee - '.$monthDate->format('F Y'),
+                    'issued_on' => $monthDate->format('Y-m-d'),
+                    'due_on' => $dueDate->format('Y-m-d'),
+                    'period_on' => $monthDate->format('Y-m-d'),
+                    'amount' => $monthlyAmt,
+                    'base_amount' => $monthlyAmt,
+                    'discount_amount' => 0,
+                    'late_fee_amount' => 0,
+                    'paid_amount' => $paidAmt,
+                    'status' => $status,
                 ]);
 
                 if ($paidAmt > 0) {
                     Payment::query()->create([
                         'institution_id' => $institutionId,
-                        'invoice_id'     => $invoice->getKey(),
-                        'receipt_number' => 'REC-' . str_pad($receiptNum++, 5, '0', STR_PAD_LEFT),
-                        'amount'         => $paidAmt,
-                        'paid_on'        => $monthDate->copy()->addDays(rand(1, 15))->format('Y-m-d'),
-                        'method'         => $payMethods[array_rand($payMethods)],
-                        'status'         => 'posted',
+                        'invoice_id' => $invoice->getKey(),
+                        'receipt_number' => 'REC-'.str_pad($receiptNum++, 5, '0', STR_PAD_LEFT),
+                        'amount' => $paidAmt,
+                        'paid_on' => $monthDate->copy()->addDays(rand(1, 15))->format('Y-m-d'),
+                        'method' => $payMethods[array_rand($payMethods)],
+                        'status' => 'posted',
                     ]);
                 }
             }
         }
 
         // ── Examinations ──────────────────────────────────────────────────────
-        foreach ([
-            ['First Terminal Exam',  now()->addDays(10)->format('Y-m-d'),  now()->addDays(14)->format('Y-m-d')],
-            ['Mid-Term Examination', now()->addMonths(2)->format('Y-m-d'), now()->addMonths(2)->addDays(5)->format('Y-m-d')],
-            ['Final Examination',    now()->addMonths(4)->format('Y-m-d'), now()->addMonths(4)->addDays(7)->format('Y-m-d')],
-        ] as [$eName, $eStart, $eEnd]) {
-            Examination::query()->updateOrCreate(
-                ['institution_id' => $institutionId, 'name' => $eName],
-                [
-                    'institution_id'      => $institutionId,
-                    'academic_session_id' => $session->getKey(),
-                    'name'                => $eName,
-                    'starts_on'           => $eStart,
-                    'ends_on'             => $eEnd,
-                    'status'              => 'upcoming',
-                ]
-            );
+        foreach ($classes as $class) {
+            foreach ([
+                ['First Terminal Exam',  'terminal', now()->addDays(10)->format('Y-m-d'),  now()->addDays(14)->format('Y-m-d')],
+                ['Mid-Term Examination', 'midterm',  now()->addMonths(2)->format('Y-m-d'), now()->addMonths(2)->addDays(5)->format('Y-m-d')],
+                ['Final Examination',    'final',    now()->addMonths(4)->format('Y-m-d'), now()->addMonths(4)->addDays(7)->format('Y-m-d')],
+            ] as [$eName, $examType, $eStart, $eEnd]) {
+                Examination::query()->updateOrCreate(
+                    [
+                        'institution_id' => $institutionId,
+                        'school_class_id' => $class->getKey(),
+                        'name' => $eName,
+                    ],
+                    [
+                        'institution_id' => $institutionId,
+                        'academic_session_id' => $session->getKey(),
+                        'school_class_id' => $class->getKey(),
+                        'name' => $eName,
+                        'exam_type' => $examType,
+                        'starts_on' => $eStart,
+                        'ends_on' => $eEnd,
+                        'status' => 'upcoming',
+                    ]
+                );
+            }
         }
 
         // ── Notices ───────────────────────────────────────────────────────────
@@ -433,19 +440,19 @@ class DemoDataSeeder extends Seeder
                 ['institution_id' => $institutionId, 'title' => $nTitle],
                 [
                     'institution_id' => $institutionId,
-                    'title'          => $nTitle,
-                    'body'           => $nBody,
-                    'published_at'   => now()->subDays(rand(0, 6)),
+                    'title' => $nTitle,
+                    'body' => $nBody,
+                    'published_at' => now()->subDays(rand(0, 6)),
                 ]
             );
         }
 
         $this->command->info('');
         $this->command->info('✅ Demo data seeded successfully!');
-        $this->command->info('   Students  : ' . count($students));
-        $this->command->info('   Teachers  : ' . count($teachers));
-        $this->command->info('   Staff     : ' . count($staffMembers));
-        $this->command->info('   Classes   : ' . count($classes));
-        $this->command->info('   Sections  : ' . count($sections));
+        $this->command->info('   Students  : '.count($students));
+        $this->command->info('   Teachers  : '.count($teachers));
+        $this->command->info('   Staff     : '.count($staffMembers));
+        $this->command->info('   Classes   : '.count($classes));
+        $this->command->info('   Sections  : '.count($sections));
     }
 }

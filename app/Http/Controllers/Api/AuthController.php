@@ -113,22 +113,13 @@ class AuthController extends Controller
             $user->unsetRelation('permissions');
         }
 
-        $platformRoles = ['platform-super-admin', 'it-administrator', 'it-support-staff'];
-        $institutionRoles = [
-            'institution-admin',
-            'accountant',
-            'cashier',
-            'teacher',
-            'academic-staff',
-            'institution-staff',
-        ];
         $isPlatformUser = $user->is_active
             && $user->institution_id === null
-            && count(array_intersect($platformRoles, $roles)) > 0;
+            && in_array('platform.access', $permissions, true);
         $isInstitutionUser = $user->is_active
             && $institution !== null
             && $institution->status === 'active'
-            && count(array_intersect($institutionRoles, $roles)) > 0;
+            && in_array('institution.access', $permissions, true);
         $audience = $isPlatformUser === $isInstitutionUser
             ? null
             : ($isPlatformUser ? 'platform' : 'institution');

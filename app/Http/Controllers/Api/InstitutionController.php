@@ -9,10 +9,10 @@ use App\Models\InstitutionModule;
 use App\Models\Subscription;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use App\Services\CreateInstitution;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class InstitutionController extends Controller
@@ -55,6 +55,39 @@ class InstitutionController extends Controller
             ->get();
 
         return response()->json(['data' => $rows]);
+    }
+
+    public function updateModule(Request $request, int $module): JsonResponse
+    {
+        $moduleAssignment = InstitutionModule::query()
+            ->withoutGlobalScope('institution')
+            ->findOrFail($module);
+
+        $validated = $request->validate([
+            'module' => [
+                'required',
+                'string',
+                Rule::in(['students', 'teachers', 'academics', 'attendance', 'examinations', 'finance', 'notices']),
+                Rule::unique('institution_modules', 'module')
+                    ->where('institution_id', $moduleAssignment->institution_id)
+                    ->ignore($moduleAssignment->getKey()),
+            ],
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        $moduleAssignment->update($validated);
+        $actor = $request->user();
+
+        AuditLog::query()->create([
+            'institution_id' => $moduleAssignment->institution_id,
+            'user_id' => $actor instanceof User ? $actor->getKey() : null,
+            'action' => 'institution.module.updated',
+            'subject_type' => InstitutionModule::class,
+            'subject_id' => $moduleAssignment->getKey(),
+            'metadata' => $validated,
+        ]);
+
+        return response()->json(['data' => $moduleAssignment->load('institution:id,name')]);
     }
 
     public function activity(): JsonResponse

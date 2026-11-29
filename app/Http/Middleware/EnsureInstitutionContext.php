@@ -36,14 +36,7 @@ class EnsureInstitutionContext
         $this->institutionContext->set($institution);
 
         try {
-            abort_unless($user->hasRole([
-                'institution-admin',
-                'accountant',
-                'cashier',
-                'teacher',
-                'academic-staff',
-                'institution-staff',
-            ]), 403);
+            abort_unless($user->can('institution.access'), 403);
 
             return $next($request);
         } finally {

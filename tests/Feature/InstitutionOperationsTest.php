@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Institution;
+use App\Models\InstitutionModule;
 use App\Models\Invoice;
 use App\Models\JournalLine;
+use App\Models\LedgerAccount;
 use App\Models\Student;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
@@ -65,6 +67,114 @@ class InstitutionOperationsTest extends TestCase
         ]);
     }
 
+    public function test_platform_admin_edits_module_assignment_and_records_an_audit_log(): void
+    {
+        $institution = Institution::query()->create([
+            'name' => 'Lakeside School',
+            'institution_code' => 'LS-001',
+            'type' => 'school',
+            'status' => 'active',
+        ]);
+        $module = InstitutionModule::query()->create([
+            'institution_id' => $institution->id,
+            'module' => 'students',
+            'enabled' => true,
+        ]);
+        $platform = User::factory()->create(['is_active' => true]);
+        setPermissionsTeamId((int) config('permission.platform_team_id'));
+        $platform->assignRole('platform-super-admin');
+        setPermissionsTeamId(null);
+        Sanctum::actingAs($platform);
+
+        $response = $this->patchJson('/api/admin/modules/'.$module->id, [
+            'module' => 'finance',
+            'enabled' => false,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('data.module', 'finance')
+            ->assertJsonPath('data.enabled', false);
+        $this->assertDatabaseHas('institution_modules', [
+            'id' => $module->id,
+            'institution_id' => $institution->id,
+            'module' => 'finance',
+            'enabled' => false,
+        ]);
+        $this->assertDatabaseHas('audit_logs', [
+            'institution_id' => $institution->id,
+            'user_id' => $platform->id,
+            'action' => 'institution.module.updated',
+            'subject_id' => $module->id,
+        ]);
+    }
+
+    public function test_module_assignment_update_rejects_modules_outside_the_supported_list(): void
+    {
+        $institution = Institution::query()->create([
+            'name' => 'Lakeside School',
+            'institution_code' => 'LS-001',
+            'type' => 'school',
+            'status' => 'active',
+        ]);
+        $module = InstitutionModule::query()->create([
+            'institution_id' => $institution->id,
+            'module' => 'students',
+            'enabled' => true,
+        ]);
+        $platform = User::factory()->create(['is_active' => true]);
+        setPermissionsTeamId((int) config('permission.platform_team_id'));
+        $platform->assignRole('platform-super-admin');
+        setPermissionsTeamId(null);
+        Sanctum::actingAs($platform);
+
+        $response = $this->patchJson('/api/admin/modules/'.$module->id, [
+            'module' => 'unknown',
+            'enabled' => false,
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['module']);
+        $this->assertDatabaseHas('institution_modules', [
+            'id' => $module->id,
+            'module' => 'students',
+            'enabled' => true,
+        ]);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'institution.module.updated',
+            'subject_id' => $module->id,
+        ]);
+    }
+
+    public function test_institution_user_cannot_update_platform_module_assignments(): void
+    {
+        $institution = Institution::query()->create([
+            'name' => 'Lakeside School',
+            'institution_code' => 'LS-001',
+            'type' => 'school',
+            'status' => 'active',
+        ]);
+        $module = InstitutionModule::query()->create([
+            'institution_id' => $institution->id,
+            'module' => 'students',
+            'enabled' => true,
+        ]);
+        $user = User::factory()->create([
+            'institution_id' => $institution->id,
+            'is_active' => true,
+        ]);
+        Sanctum::actingAs($user);
+
+        $this->patchJson('/api/admin/modules/'.$module->id, [
+            'module' => 'students',
+            'enabled' => false,
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('institution_modules', [
+            'id' => $module->id,
+            'enabled' => true,
+        ]);
+    }
+
     public function test_students_and_payments_stay_inside_the_institution(): void
     {
         $first = $this->campus('North');
@@ -119,7 +229,7 @@ class InstitutionOperationsTest extends TestCase
             ['1100', 'Accounts receivable', 'asset'],
             ['4000', 'Fee income', 'income'],
         ] as [$code, $account, $type]) {
-            \App\Models\LedgerAccount::query()->create([
+            LedgerAccount::query()->create([
                 'institution_id' => $institution->id,
                 'code' => $code,
                 'name' => $account,

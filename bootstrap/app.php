@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureInstitutionContext;
+use App\Http\Middleware\EnsureModulePermission;
 use App\Http\Middleware\EnsurePlatformContext;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn (): string => route('login'));
         $middleware->alias([
             'institution.context' => EnsureInstitutionContext::class,
+            'module.permission' => EnsureModulePermission::class,
             'platform.context' => EnsurePlatformContext::class,
             'permission' => PermissionMiddleware::class,
             'role' => RoleMiddleware::class,
