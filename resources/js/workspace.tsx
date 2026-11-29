@@ -54,7 +54,6 @@ const platformNav: NavGroup[] = [
     { label: 'Dashboard', icon: LayoutDashboard, items: [{ label: 'Dashboard', to: '/admin/dashboard' }] },
     { label: 'Institution Management', icon: Building2, items: [
         { label: 'Institutions', to: '/admin/institutions' },
-        { label: 'Add Institution', to: '/admin/institutions/create' },
         { label: 'Institution Users', to: '/admin/users' },
         { label: 'Institution Categories', to: '/admin/institution-categories' },
     ] },
@@ -103,6 +102,7 @@ const institutionNav: NavGroup[] = [
         { label: 'Payments', to: '/payments', any: ['finance.manage', 'finance.collect'] },
         { label: 'Fee Collection', to: '/fee-collection', any: ['finance.manage', 'finance.collect'] },
         { label: 'Outstanding Fees', to: '/outstanding-fees', any: ['finance.manage', 'finance.collect'] },
+        { label: 'Expenses', to: '/expenses', permission: 'finance.manage' },
         { label: 'Financial Reports', to: '/financial-reports', permission: 'finance.manage' },
     ] },
     { label: 'Communication', icon: Bell, items: [
@@ -306,18 +306,23 @@ interface InstitutionRow {
 export function InstitutionList() {
     const [rows, setRows] = useState<InstitutionRow[]>([]);
     const [error, setError] = useState<string | null>(null);
+    const [open, setOpen] = useState(false);
 
-    useEffect(() => {
+    function load() {
         api.get<{ data: InstitutionRow[] }>('/api/admin/institutions')
             .then(({ data }) => setRows(data.data))
             .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load institutions.')));
+    }
+
+    useEffect(() => {
+        load();
     }, []);
 
     return (
         <>
-            <div className="mb-6 flex items-center justify-between">
+            <div className="mb-6 flex items-center justify-between gap-4">
                 <PageTitle title="Institutions" detail="Each institution keeps its own academic and finance records." />
-                <Link to="/admin/institutions/create" className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white">Add</Link>
+                <button type="button" onClick={() => setOpen(true)} className="h-12 shrink-0 rounded-xl bg-blue-700 px-6 text-base font-semibold text-white hover:bg-blue-800">Add institution</button>
             </div>
             {error && <p className="text-sm text-rose-700">{error}</p>}
             <Panel>
@@ -338,6 +343,7 @@ export function InstitutionList() {
                     </table>
                 </div>
             </Panel>
+            {open && <InstitutionForm onClose={() => setOpen(false)} onCreated={() => { setOpen(false); load(); }} />}
         </>
     );
 }
@@ -350,8 +356,7 @@ interface Plan {
     modules: string[];
 }
 
-export function InstitutionCreate() {
-    const navigate = useNavigate();
+function InstitutionForm({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
     const [plans, setPlans] = useState<Plan[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
@@ -368,11 +373,11 @@ export function InstitutionCreate() {
         const payload = Object.fromEntries(form.entries());
 
         try {
-            const { data } = await api.post<{ data: InstitutionRow }>('/api/admin/institutions', {
+            await api.post('/api/admin/institutions', {
                 ...payload,
                 subscription_plan_id: Number(payload.subscription_plan_id),
             });
-            navigate(`/admin/institutions/${data.data.id}`);
+            onCreated();
         } catch (reason: unknown) {
             setError(getErrorMessage(reason, 'Unable to create the institution.'));
         } finally {
@@ -381,11 +386,17 @@ export function InstitutionCreate() {
     }
 
     return (
-        <>
-            <PageTitle title="Add institution" detail="Creates the campus, its administrator, subscription, and ledger accounts together." />
-            <Panel>
-                {error && <p className="mb-4 text-sm text-rose-700">{error}</p>}
-                <form onSubmit={submit} className="grid gap-4 md:grid-cols-2">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 sm:items-center">
+            <form onSubmit={submit} className="w-full max-w-3xl rounded-2xl bg-white shadow-2xl">
+                <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                    <div>
+                        <h2 className="text-lg font-semibold text-slate-900">Add institution</h2>
+                        <p className="text-sm text-slate-500">Creates the campus, its administrator, subscription, and ledger accounts.</p>
+                    </div>
+                    <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Close"><X className="size-5" /></button>
+                </div>
+                <div className="grid max-h-[70vh] gap-4 overflow-y-auto px-5 py-4 md:grid-cols-2">
+                    {error && <p className="text-sm text-rose-700 md:col-span-2">{error}</p>}
                     <Field label="Institution name"><input name="name" required className={inputClass} /></Field>
                     <Field label="Type">
                         <select name="type" className={inputClass} defaultValue="school">
@@ -409,12 +420,13 @@ export function InstitutionCreate() {
                     </Field>
                     <Field label="Starts"><input name="starts_on" type="date" required className={inputClass} /></Field>
                     <Field label="Expires"><input name="expires_on" type="date" required className={inputClass} /></Field>
-                    <div className="md:col-span-2">
-                        <button disabled={submitting} className="h-11 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white disabled:opacity-60">{submitting ? 'Creating…' : 'Create institution'}</button>
-                    </div>
-                </form>
-            </Panel>
-        </>
+                </div>
+                <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
+                    <button type="button" onClick={onClose} className="h-11 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700">Cancel</button>
+                    <button disabled={submitting} className="h-11 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white disabled:opacity-60">{submitting ? 'Creating…' : 'Create institution'}</button>
+                </div>
+            </form>
+        </div>
     );
 }
 

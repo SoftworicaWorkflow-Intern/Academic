@@ -7,6 +7,7 @@ use App\Models\Institution;
 use App\Models\InstitutionModule;
 use App\Models\InstitutionSetting;
 use App\Models\LedgerAccount;
+use App\Models\PaymentMethod;
 use App\Models\Subscription;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
@@ -30,13 +31,17 @@ class CreateInstitution
                 'name' => $data['name'],
                 'institution_code' => $this->code(),
                 'type' => $data['type'],
+                'institution_category_id' => $data['institution_category_id'] ?? null,
                 'registration_number' => $data['registration_number'] ?? null,
                 'email' => $data['email'] ?? null,
                 'phone' => $data['phone'] ?? null,
                 'website' => $data['website'] ?? null,
+                'principal_name' => $data['principal_name'] ?? null,
                 'province' => $data['province'] ?? null,
                 'district' => $data['district'] ?? null,
                 'municipality' => $data['municipality'] ?? null,
+                'city' => $data['city'] ?? null,
+                'country' => $data['country'] ?? null,
                 'ward' => $data['ward'] ?? null,
                 'address' => $data['address'] ?? null,
                 'currency' => 'NPR',
@@ -88,7 +93,7 @@ class CreateInstitution
                 ['Khalti', 'khalti', 'Pay using Khalti digital wallet or QR.'],
                 ['Digital payment', 'online', 'Online payment gateway.'],
             ] as [$name, $code, $instructions]) {
-                \App\Models\PaymentMethod::query()->create([
+                PaymentMethod::query()->create([
                     'institution_id' => $institution->getKey(),
                     'name' => $name,
                     'code' => $code,
@@ -110,7 +115,7 @@ class CreateInstitution
 
             $previousTeamId = getPermissionsTeamId();
             setPermissionsTeamId($institution->getKey());
-            $admin->assignRole('institution-admin');
+            $admin->assignRole('institution-owner');
             setPermissionsTeamId($previousTeamId);
 
             AuditLog::query()->create([

@@ -27,7 +27,9 @@ import {
     useNavigate,
 } from 'react-router-dom';
 import { api, getErrorMessage, type AuthUser } from './api';
+import { ExpensesPage } from './expenses-page';
 import { FeeManagementPage } from './fee-management-page';
+import { PlatformDashboardPage } from './platform-dashboard';
 import {
     FeeCollectionPage,
     FinancialReportsPage,
@@ -39,7 +41,6 @@ import {
     AccountantPage,
     AttendancePage,
     InstitutionApp,
-    InstitutionCreate,
     InstitutionDetail,
     InstitutionHome,
     InstitutionList,
@@ -145,9 +146,8 @@ function App() {
                             </ProtectedRoute>
                         }
                     >
-                        <Route path="/admin/dashboard" element={<PlatformHome />} />
+                        <Route path="/admin/dashboard" element={<PlatformDashboardPage />} />
                         <Route path="/admin/institutions" element={<InstitutionList />} />
-                        <Route path="/admin/institutions/create" element={<InstitutionCreate />} />
                         <Route path="/admin/institutions/:id" element={<InstitutionDetail />} />
                         <Route path="/admin/plans" element={<PlansPage />} />
                         <Route path="/admin/users" element={<RecordPage title="Institution users" detail="Accounts across every institution." url="/api/admin/users" />} />
@@ -190,6 +190,7 @@ function App() {
                         <Route path="/payments" element={<PaymentsPage />} />
                         <Route path="/fee-collection" element={<FeeCollectionPage />} />
                         <Route path="/outstanding-fees" element={<OutstandingFeesPage />} />
+                        <Route path="/expenses" element={<ExpensesPage />} />
                         <Route path="/financial-reports" element={<FinancialReportsPage />} />
                         <Route path="/accounting/reports" element={<FinancialReportsPage />} />
                         <Route path="/notices" element={<NoticesPage />} />

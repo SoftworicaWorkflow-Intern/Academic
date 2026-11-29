@@ -13,6 +13,20 @@ class ProvisionInstitutionRoles
     public function definitions(): array
     {
         return [
+            'institution-owner' => [
+                'institution.access',
+                'students.manage',
+                'teachers.manage',
+                'staff.manage',
+                'staff.salary.view',
+                'academics.manage',
+                'attendance.manage',
+                'finance.manage',
+                'finance.collect',
+                'notices.manage',
+                'marks.enter',
+                'marks.publish',
+            ],
             'institution-admin' => [
                 'institution.access',
                 'students.manage',

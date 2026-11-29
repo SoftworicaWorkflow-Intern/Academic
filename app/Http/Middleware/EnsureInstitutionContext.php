@@ -37,6 +37,7 @@ class EnsureInstitutionContext
 
         try {
             abort_unless($user->hasRole([
+                'institution-owner',
                 'institution-admin',
                 'accountant',
                 'cashier',
