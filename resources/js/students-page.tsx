@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { MoreHorizontal, UserPlus, X } from 'lucide-react';
-import { api, getErrorMessage } from './api';
+import { api, getErrorMessage, getWorkspaceUser } from './api';
 
 interface StudentRecord {
     id: number;
@@ -68,6 +68,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function StudentsPage() {
+    const canManageStudents = getWorkspaceUser()?.permissions.includes('students.manage') ?? false;
     const [page, setPage] = useState<PagePayload | null>(null);
     const [search, setSearch] = useState('');
     const [debounced, setDebounced] = useState('');
@@ -130,9 +131,9 @@ export function StudentsPage() {
                     <p className="mt-1 text-sm text-slate-500">Manage and view all registered students.</p>
                     <p className="mt-1 text-sm font-medium text-slate-700">{page?.total ?? 0} registered</p>
                 </div>
-                <button type="button" onClick={() => { setEditing(null); setOpen(true); }} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">
+                {canManageStudents && <button type="button" onClick={() => { setEditing(null); setOpen(true); }} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">
                     <UserPlus className="size-4" /> Register Student
-                </button>
+                </button>}
             </div>
             <div className="mb-4 grid gap-2 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-4">
                 <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, admission number, or guardian" className="h-10 rounded-lg border border-slate-200 px-3 text-sm md:col-span-2" />
@@ -209,8 +210,8 @@ export function StudentsPage() {
                                         {menu === student.id && (
                                             <div className="absolute right-4 z-10 w-36 rounded-xl border border-slate-200 bg-white p-1 text-left shadow-lg">
                                                 <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { setViewing(student.id); setMenu(null); }}>View</button>
-                                                <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { setEditing(student); setOpen(true); setMenu(null); }}>Edit</button>
-                                                <button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-rose-700 hover:bg-rose-50" onClick={() => remove(student)}>Delete</button>
+                                                {canManageStudents && <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50" onClick={() => { setEditing(student); setOpen(true); setMenu(null); }}>Edit</button>}
+                                                {canManageStudents && <button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-rose-700 hover:bg-rose-50" onClick={() => remove(student)}>Delete</button>}
                                             </div>
                                         )}
                                     </td>

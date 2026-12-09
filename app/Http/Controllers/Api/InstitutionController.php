@@ -14,6 +14,7 @@ use App\Models\SubscriptionPlan;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Services\CreateInstitution;
+use App\Services\InstitutionContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -391,6 +392,86 @@ class InstitutionController extends Controller
         return response()->json([
             'data' => $institution->only(['id', 'logo_path']) + ['logo_url' => $institution->logo_url],
         ]);
+    }
+
+    public function profile(InstitutionContext $institutionContext): JsonResponse
+    {
+        $institution = $institutionContext->current();
+
+        return response()->json([
+            'data' => $institution->only([
+                'id',
+                'name',
+                'institution_code',
+                'registration_number',
+                'email',
+                'phone',
+                'website',
+                'principal_name',
+                'province',
+                'district',
+                'municipality',
+                'city',
+                'country',
+                'ward',
+                'address',
+                'currency',
+            ]) + ['logo_url' => $institution->logo_path ? url('/api/institution/logo') : null],
+        ]);
+    }
+
+    public function updateProfile(Request $request, InstitutionContext $institutionContext): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'registration_number' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'email' => ['sometimes', 'nullable', 'email', 'max:255'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'website' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'principal_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'province' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'district' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'municipality' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'city' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'country' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'ward' => ['sometimes', 'nullable', 'string', 'max:20'],
+            'address' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ]);
+        $institution = $institutionContext->current();
+        $institution->update($validated);
+
+        $actor = $request->user();
+        AuditLog::query()->create([
+            'institution_id' => $institution->getKey(),
+            'user_id' => $actor instanceof User ? $actor->getKey() : null,
+            'action' => 'institution.profile.updated',
+            'subject_type' => Institution::class,
+            'subject_id' => $institution->getKey(),
+            'metadata' => ['fields' => array_keys($validated)],
+        ]);
+
+        return $this->profile($institutionContext);
+    }
+
+    public function uploadInstitutionLogo(Request $request, InstitutionContext $institutionContext): JsonResponse
+    {
+        $validated = $request->validate([
+            'logo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+        $institution = $institutionContext->current();
+        $institution->update(['logo_path' => $this->storeLogo($institution, $validated['logo'])]);
+
+        return response()->json([
+            'data' => ['logo_url' => url('/api/institution/logo')],
+        ]);
+    }
+
+    public function institutionLogo(InstitutionContext $institutionContext): mixed
+    {
+        $institution = $institutionContext->current();
+        abort_unless($institution->logo_path && Storage::disk('local')->exists($institution->logo_path), 404);
+
+        return Storage::disk('local')->response($institution->logo_path);
     }
 
     public function logo(Institution $institution): mixed

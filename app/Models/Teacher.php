@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToInstitution;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'institution_id',
@@ -20,4 +21,9 @@ use Illuminate\Database\Eloquent\Model;
 class Teacher extends Model
 {
     use BelongsToInstitution;
+
+    public function attendanceRecords(): HasMany
+    {
+        return $this->hasMany(TeacherAttendanceRecord::class);
+    }
 }

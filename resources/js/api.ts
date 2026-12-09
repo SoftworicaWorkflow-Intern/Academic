@@ -49,6 +49,10 @@ export interface InstitutionDashboard {
     currency: string;
 }
 
+export function getWorkspaceUser(): AuthUser | null {
+    return (window as Window & { __campusAuth?: { user: AuthUser | null } }).__campusAuth?.user ?? null;
+}
+
 export const api = axios.create({
     baseURL: '/',
     withCredentials: true,

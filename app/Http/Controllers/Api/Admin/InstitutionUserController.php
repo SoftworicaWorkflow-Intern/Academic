@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
+use App\Models\Role;
 use App\Models\User;
+use App\Services\InstitutionContext;
 use App\Services\ProvisionInstitutionRoles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +28,7 @@ class InstitutionUserController extends Controller
         'institution-owner',
         'institution-admin',
         'accountant',
+        'principal',
         'cashier',
         'teacher',
         'academic-staff',
@@ -173,6 +176,117 @@ class InstitutionUserController extends Controller
         return response()->json(['message' => 'Password reset successfully.']);
     }
 
+    public function storeForInstitution(Request $request, InstitutionContext $context): JsonResponse
+    {
+        $institution = $context->current();
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'username' => ['nullable', 'string', 'max:100', 'unique:users,username'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'password' => ['required', 'string', 'min:8'],
+            'role' => ['required', 'string', Rule::in($this->assignableInstitutionRoles($institution->getKey()))],
+        ]);
+        $user = User::query()->create([
+            'name' => $validated['name'],
+            'email' => strtolower($validated['email']),
+            'username' => $validated['username'] ?? $this->username($validated['email']),
+            'phone' => $validated['phone'] ?? null,
+            'password' => Hash::make($validated['password']),
+            'institution_id' => $institution->getKey(),
+            'is_active' => true,
+        ]);
+
+        $this->assignRole($user, $institution, $validated['role']);
+
+        return response()->json(['data' => $this->payload($user)], 201);
+    }
+
+    public function updateForInstitution(Request $request, User $user, InstitutionContext $context): JsonResponse
+    {
+        $institution = $context->current();
+        abort_unless((int) $user->institution_id === $institution->getKey(), 404);
+        $this->authorizeInstitutionUserTarget($request, $user);
+        $assignableRoles = $this->assignableInstitutionRoles($institution->getKey());
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->getKey())],
+            'username' => ['nullable', 'string', 'max:100', Rule::unique('users', 'username')->ignore($user->getKey())],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'role' => ['required', 'string', Rule::in($assignableRoles)],
+        ]);
+        $roleChanged = $this->currentRole($user) !== $validated['role'];
+        $user->update([
+            'name' => $validated['name'],
+            'email' => strtolower($validated['email']),
+            'username' => $validated['username'] ?? $user->username,
+            'phone' => $validated['phone'] ?? null,
+        ]);
+
+        if ($roleChanged) {
+            $this->clearRoles($user);
+            $this->assignRole($user, $institution, $validated['role']);
+        }
+
+        return response()->json(['data' => $this->payload($user->unsetRelation('institution'))]);
+    }
+
+    public function updateStatusForInstitution(Request $request, User $user, InstitutionContext $context): JsonResponse
+    {
+        $institution = $context->current();
+        abort_unless((int) $user->institution_id === $institution->getKey(), 404);
+        $this->authorizeInstitutionUserTarget($request, $user);
+        $validated = $request->validate(['is_active' => ['required', 'boolean']]);
+        $actor = $request->user();
+
+        if (! $validated['is_active'] && $actor instanceof User && $actor->is($user)) {
+            throw ValidationException::withMessages([
+                'is_active' => 'You cannot deactivate your own account.',
+            ]);
+        }
+
+        $user->update($validated);
+
+        return response()->json(['data' => $this->payload($user->unsetRelation('institution'))]);
+    }
+
+    public function resetPasswordForInstitution(Request $request, User $user, InstitutionContext $context): JsonResponse
+    {
+        abort_unless((int) $user->institution_id === $context->id(), 404);
+        $this->authorizeInstitutionUserTarget($request, $user);
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+        $user->update(['password' => Hash::make($validated['password'])]);
+
+        return response()->json(['message' => 'Password reset successfully.']);
+    }
+
+    private function authorizeInstitutionUserTarget(Request $request, User $user): void
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+
+        $user->unsetRelation('roles');
+
+        if (! $actor->hasRole('institution-owner') && $user->hasRole('institution-owner')) {
+            abort(403);
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function assignableInstitutionRoles(int $institutionId): array
+    {
+        return Role::query()
+            ->where('institution_id', $institutionId)
+            ->where('name', '!=', 'institution-owner')
+            ->orderBy('name')
+            ->pluck('name')
+            ->all();
+    }
+
     /**
      * The assignable role catalogue, with the permission set behind each role.
      */
@@ -184,6 +298,7 @@ class InstitutionUserController extends Controller
             'institution-owner' => 'Institution Owner',
             'institution-admin' => 'School Admin',
             'accountant' => 'Accountant',
+            'principal' => 'Principal',
             'cashier' => 'Cashier',
             'teacher' => 'Teacher',
             'academic-staff' => 'Academic Staff',

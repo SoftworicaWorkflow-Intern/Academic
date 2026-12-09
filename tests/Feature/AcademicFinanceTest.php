@@ -14,12 +14,15 @@ use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Student;
 use App\Models\Subject;
+use App\Models\Teacher;
 use App\Models\User;
 use App\Services\MarkCalculator;
 use App\Services\ProvisionInstitutionRoles;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class AcademicFinanceTest extends TestCase
@@ -177,6 +180,334 @@ class AcademicFinanceTest extends TestCase
         Sanctum::actingAs($cashier['user']);
 
         $this->postJson('/api/institution/payments/1/reverse', ['reason' => 'No'])->assertForbidden();
+    }
+
+    public function test_bulk_teacher_attendance_rejects_teachers_from_another_institution(): void
+    {
+        $campus = $this->campus('institution-admin');
+        $otherCampus = $this->campus('institution-admin');
+        $teacher = Teacher::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'employee_code' => 'OTHER-001',
+            'first_name' => 'Ravi',
+            'last_name' => 'Shah',
+            'status' => 'active',
+        ]);
+        Sanctum::actingAs($campus['user']);
+
+        $this->postJson('/api/institution/teacher-attendance/bulk', [
+            'attended_on' => now()->toDateString(),
+            'records' => [
+                ['teacher_id' => $teacher->id, 'status' => 'present'],
+            ],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['records']);
+
+        $this->assertDatabaseMissing('teacher_attendance_records', [
+            'institution_id' => $campus['institution']->id,
+            'teacher_id' => $teacher->id,
+        ]);
+    }
+
+    public function test_principal_can_view_academic_records_but_cannot_change_them(): void
+    {
+        $campus = $this->campus('principal');
+        $student = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'admission_number' => 'P-001',
+            'first_name' => 'Asha',
+            'last_name' => 'Rai',
+            'status' => 'active',
+        ]);
+        Sanctum::actingAs($campus['user']);
+
+        $this->getJson('/api/institution/students')->assertOk();
+        $this->getJson('/api/institution/students/'.$student->id)->assertOk();
+        $this->getJson('/api/institution/teachers')->assertOk();
+        $this->getJson('/api/institution/attendance')->assertOk();
+        $this->postJson('/api/institution/students', [
+            'admission_number' => 'P-002',
+            'first_name' => 'Mina',
+            'last_name' => 'Shah',
+        ])->assertForbidden();
+        $this->postJson('/api/institution/attendance', [
+            'student_id' => $student->id,
+            'attended_on' => now()->toDateString(),
+            'status' => 'present',
+        ])->assertForbidden();
+        $this->postJson('/api/institution/teachers', [
+            'employee_code' => 'T-001',
+            'first_name' => 'Hari',
+            'last_name' => 'Gurung',
+        ])->assertForbidden();
+        $this->getJson('/api/institution/financial-reports')->assertForbidden();
+    }
+
+    public function test_principal_cannot_update_school_profile(): void
+    {
+        $campus = $this->campus('principal');
+        Sanctum::actingAs($campus['user']);
+
+        $this->patchJson('/api/institution/profile', ['name' => 'Changed School'])->assertForbidden();
+
+        $this->assertSame($campus['institution']->name, $campus['institution']->fresh()->name);
+    }
+
+    public function test_school_admin_can_update_its_institution_profile(): void
+    {
+        $campus = $this->campus('institution-admin');
+        Sanctum::actingAs($campus['user']);
+
+        $this->patchJson('/api/institution/profile', [
+            'name' => 'Updated School',
+            'city' => 'Pokhara',
+        ])->assertOk()
+            ->assertJsonPath('data.name', 'Updated School')
+            ->assertJsonPath('data.city', 'Pokhara');
+
+        $this->assertDatabaseHas('institutions', [
+            'id' => $campus['institution']->id,
+            'name' => 'Updated School',
+            'city' => 'Pokhara',
+        ]);
+    }
+
+    public function test_school_admin_can_create_a_user_and_change_its_role(): void
+    {
+        $campus = $this->campus('institution-admin');
+        Sanctum::actingAs($campus['user']);
+
+        $user = $this->postJson('/api/institution/users', [
+            'name' => 'New Accountant',
+            'email' => 'new.accountant@example.test',
+            'password' => 'strong-password',
+            'role' => 'accountant',
+        ])->assertCreated()
+            ->assertJsonPath('data.role', 'accountant')
+            ->json('data');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $user['id'],
+            'institution_id' => $campus['institution']->id,
+            'email' => 'new.accountant@example.test',
+        ]);
+
+        $this->patchJson('/api/institution/users/'.$user['id'], [
+            'name' => 'New Accountant',
+            'email' => 'new.accountant@example.test',
+            'username' => $user['username'],
+            'phone' => null,
+            'role' => 'principal',
+        ])->assertOk()->assertJsonPath('data.role', 'principal');
+
+        $this->getJson('/api/institution/users')
+            ->assertOk()
+            ->assertJsonFragment(['email' => 'new.accountant@example.test', 'role' => 'principal']);
+    }
+
+    public function test_school_admin_can_change_user_status_and_reset_its_password(): void
+    {
+        $campus = $this->campus('institution-admin');
+        $user = User::factory()->create([
+            'institution_id' => $campus['institution']->id,
+            'is_active' => true,
+        ]);
+        setPermissionsTeamId($campus['institution']->id);
+        $user->assignRole('accountant');
+        setPermissionsTeamId(null);
+        Sanctum::actingAs($campus['user']);
+
+        $this->patchJson('/api/institution/users/'.$user->id.'/status', ['is_active' => false])
+            ->assertOk()
+            ->assertJsonPath('data.is_active', false);
+        $this->postJson('/api/institution/users/'.$user->id.'/password', [
+            'password' => 'replacement-password',
+            'password_confirmation' => 'replacement-password',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'is_active' => false]);
+        $this->assertTrue(Hash::check('replacement-password', $user->fresh()->password));
+    }
+
+    public function test_school_admin_cannot_manage_users_from_another_institution(): void
+    {
+        $campus = $this->campus('institution-admin');
+        $otherCampus = $this->campus('accountant');
+        Sanctum::actingAs($campus['user']);
+        $target = $otherCampus['user'];
+
+        $this->getJson('/api/institution/users')
+            ->assertOk()
+            ->assertJsonMissing(['email' => $target->email]);
+        $this->patchJson('/api/institution/users/'.$target->id, [
+            'name' => 'Changed Name',
+            'email' => $target->email,
+            'username' => $target->username,
+            'phone' => $target->phone,
+            'role' => 'principal',
+        ])->assertNotFound();
+        $this->patchJson('/api/institution/users/'.$target->id.'/status', ['is_active' => false])->assertNotFound();
+        $this->postJson('/api/institution/users/'.$target->id.'/password', [
+            'password' => 'replacement-password',
+            'password_confirmation' => 'replacement-password',
+        ])->assertNotFound();
+
+        $this->assertDatabaseHas('users', [
+            'id' => $target->id,
+            'institution_id' => $otherCampus['institution']->id,
+            'email' => $otherCampus['user']->email,
+        ]);
+    }
+
+    public function test_school_admin_cannot_manage_an_institution_owner_account(): void
+    {
+        $campus = $this->campus('institution-admin');
+        $owner = User::factory()->create(['institution_id' => $campus['institution']->id]);
+        setPermissionsTeamId($campus['institution']->id);
+        $owner->assignRole('institution-owner');
+        setPermissionsTeamId(null);
+        Sanctum::actingAs($campus['user']);
+
+        $this->patchJson('/api/institution/users/'.$owner->id, [
+            'name' => $owner->name,
+            'email' => $owner->email,
+            'username' => $owner->username,
+            'phone' => $owner->phone,
+            'role' => 'accountant',
+        ])->assertForbidden();
+        $this->patchJson('/api/institution/users/'.$owner->id.'/status', ['is_active' => false])->assertForbidden();
+        $this->postJson('/api/institution/users/'.$owner->id.'/password', [
+            'password' => 'replacement-password',
+            'password_confirmation' => 'replacement-password',
+        ])->assertForbidden();
+
+        setPermissionsTeamId($campus['institution']->id);
+        $this->assertTrue($owner->fresh()->hasRole('institution-owner'));
+        setPermissionsTeamId(null);
+        $this->assertTrue($owner->fresh()->is_active);
+    }
+
+    public function test_school_admin_cannot_deactivate_its_own_account(): void
+    {
+        $campus = $this->campus('institution-admin');
+        Sanctum::actingAs($campus['user']);
+
+        $this->patchJson('/api/institution/users/'.$campus['user']->id.'/status', ['is_active' => false])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('is_active');
+
+        $this->assertTrue($campus['user']->fresh()->is_active);
+    }
+
+    public static function rolesWithoutInstitutionUserManagement(): array
+    {
+        return [
+            'accountant' => ['accountant'],
+            'principal' => ['principal'],
+            'cashier' => ['cashier'],
+            'teacher' => ['teacher'],
+            'academic staff' => ['academic-staff'],
+            'institution staff' => ['institution-staff'],
+        ];
+    }
+
+    #[DataProvider('rolesWithoutInstitutionUserManagement')]
+    public function test_user_management_returns_403_for_roles_without_admin_access(string $role): void
+    {
+        $campus = $this->campus($role);
+        Sanctum::actingAs($campus['user']);
+
+        $this->getJson('/api/institution/users')->assertForbidden();
+    }
+
+    public function test_user_management_returns_401_without_authentication(): void
+    {
+        $this->getJson('/api/institution/users')->assertUnauthorized();
+    }
+
+    public function test_principal_dashboard_does_not_expose_financial_records(): void
+    {
+        $campus = $this->campus('principal');
+        $student = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'admission_number' => 'P-100',
+            'first_name' => 'Asha',
+            'last_name' => 'Rai',
+            'status' => 'active',
+        ]);
+        Invoice::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'student_id' => $student->id,
+            'number' => 'INV-PRINCIPAL-1',
+            'issued_on' => now()->toDateString(),
+            'due_on' => now()->addDays(7)->toDateString(),
+            'amount' => 5000,
+            'paid_amount' => 0,
+            'status' => 'open',
+        ]);
+        Sanctum::actingAs($campus['user']);
+
+        $this->getJson('/api/institution/dashboard')->assertOk()
+            ->assertJsonPath('data.invoices_total', 0)
+            ->assertJsonPath('data.finance.outstanding', 0)
+            ->assertJsonPath('data.recent.invoices', [])
+            ->assertJsonPath('data.upcoming.overdue_fees', []);
+    }
+
+    public function test_bulk_marks_are_saved_for_a_custom_examination_terminal(): void
+    {
+        $campus = $this->campus('institution-admin');
+        Sanctum::actingAs($campus['user']);
+        $class = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 8',
+        ]);
+        $student = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'admission_number' => 'A-008',
+            'first_name' => 'Nima',
+            'last_name' => 'Gurung',
+            'status' => 'active',
+        ]);
+        $subject = Subject::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Science',
+            'code' => 'SCI',
+        ]);
+        ClassSubject::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'subject_id' => $subject->id,
+            'full_marks' => 100,
+            'pass_marks' => 40,
+            'practical_full_marks' => 0,
+            'practical_pass_marks' => 0,
+        ]);
+        $exam = $this->postJson('/api/institution/examinations', [
+            'name' => 'First Terminal',
+            'exam_type' => 'First Terminal',
+            'school_class_id' => $class->id,
+            'status' => 'scheduled',
+        ])->assertCreated()->json('data');
+
+        $this->postJson('/api/institution/examinations/'.$exam['id'].'/marks', [
+            'subject_id' => $subject->id,
+            'marks' => [
+                ['student_id' => $student->id, 'theory_marks' => 76, 'practical_marks' => 0],
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.marks.0.result.percentage', 76)
+            ->assertJsonPath('data.marks.0.result.grade', 'B+')
+            ->assertJsonPath('data.marks.0.result.passed', true);
+
+        $this->assertDatabaseHas('marks', [
+            'examination_id' => $exam['id'],
+            'student_id' => $student->id,
+            'subject_id' => $subject->id,
+            'theory_marks' => 76,
+            'workflow_status' => 'draft',
+        ]);
     }
 
     /**

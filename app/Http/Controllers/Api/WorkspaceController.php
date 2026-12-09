@@ -11,6 +11,7 @@ use App\Models\JournalEntry;
 use App\Models\Notice;
 use App\Models\Payment;
 use App\Models\PaymentMethod;
+use App\Models\Role;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Student;
@@ -24,7 +25,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Spatie\Permission\Models\Role;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class WorkspaceController extends Controller
@@ -440,9 +440,22 @@ class WorkspaceController extends Controller
             403,
         );
         $institutionId = app(InstitutionContext::class)->id();
+        $users = User::query()
+            ->where('institution_id', $institutionId)
+            ->with('roles:id,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'username', 'phone', 'is_active']);
 
         return response()->json([
-            'data' => User::query()->where('institution_id', $institutionId)->get(['id', 'name', 'email', 'username']),
+            'data' => $users->map(fn (User $user): array => [
+                'id' => $user->getKey(),
+                'name' => $user->name,
+                'email' => $user->email,
+                'username' => $user->username,
+                'phone' => $user->phone,
+                'is_active' => $user->is_active,
+                'role' => $user->roles->first()?->name,
+            ]),
         ]);
     }
 

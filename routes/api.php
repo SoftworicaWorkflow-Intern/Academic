@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Staff\StaffAttendanceController;
 use App\Http\Controllers\Api\Staff\StaffController;
 use App\Http\Controllers\Api\Staff\StaffDepartmentController;
 use App\Http\Controllers\Api\Staff\StaffDesignationController;
+use App\Http\Controllers\Api\Teacher\TeacherAttendanceController;
 use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -74,8 +75,20 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->middleware(['institution.context', 'permission:institution.access'])
         ->group(function (): void {
             Route::get('/dashboard', [DashboardController::class, 'institution'])->name('api.institution.dashboard');
+            Route::get('/logo', [InstitutionController::class, 'institutionLogo']);
+            Route::middleware('permission:institution.settings.manage')->group(function (): void {
+                Route::get('/profile', [InstitutionController::class, 'profile']);
+                Route::patch('/profile', [InstitutionController::class, 'updateProfile']);
+                Route::post('/logo', [InstitutionController::class, 'uploadInstitutionLogo']);
+            });
             Route::get('/users', [WorkspaceController::class, 'institutionUsers']);
             Route::get('/roles', [WorkspaceController::class, 'institutionRoles']);
+            Route::middleware('permission:institution.users.manage')->group(function (): void {
+                Route::post('/users', [InstitutionUserController::class, 'storeForInstitution']);
+                Route::patch('/users/{user}', [InstitutionUserController::class, 'updateForInstitution'])->whereNumber('user');
+                Route::patch('/users/{user}/status', [InstitutionUserController::class, 'updateStatusForInstitution'])->whereNumber('user');
+                Route::post('/users/{user}/password', [InstitutionUserController::class, 'resetPasswordForInstitution'])->whereNumber('user');
+            });
             Route::get('/accountant/dashboard', [DashboardController::class, 'accountant'])->middleware('module.permission:finance');
 
             Route::middleware('module.permission:students')->group(function (): void {
@@ -127,6 +140,14 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::middleware('module.permission:academics,marks')->group(function (): void {
                 Route::get('/classes', [WorkspaceController::class, 'classes']);
                 Route::get('/subjects', [WorkspaceController::class, 'subjects']);
+                Route::get('/sessions', [WorkspaceController::class, 'sessions']);
+                Route::get('/academic-sessions', [AcademicRecordController::class, 'sessions']);
+                Route::get('/classes/{schoolClass}/students', [AcademicRecordController::class, 'classStudents'])->whereNumber('schoolClass');
+                Route::get('/student-enrollments', [AcademicRecordController::class, 'studentEnrollments']);
+                Route::get('/class-subjects', [AcademicRecordController::class, 'classSubjects']);
+                Route::get('/timetable-periods', [AcademicRecordController::class, 'timetablePeriods']);
+                Route::get('/timetable-entries', [AcademicRecordController::class, 'timetableEntries']);
+                Route::get('/grading-scales', [AcademicRecordController::class, 'gradingScales']);
             });
 
             Route::middleware('module.permission:academics')->group(function (): void {
@@ -143,26 +164,20 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 Route::post('/sections', [AcademicRecordController::class, 'storeSection']);
                 Route::patch('/sections/{section}', [AcademicRecordController::class, 'updateSection'])->whereNumber('section');
                 Route::delete('/sections/{section}', [AcademicRecordController::class, 'destroySection'])->whereNumber('section');
-                Route::get('/classes/{schoolClass}/students', [AcademicRecordController::class, 'classStudents'])->whereNumber('schoolClass');
                 Route::patch('/students/{student}/enrollment', [AcademicRecordController::class, 'enroll'])->whereNumber('student');
-                Route::get('/student-enrollments', [AcademicRecordController::class, 'studentEnrollments']);
                 Route::post('/subjects', [WorkspaceController::class, 'storeSubject']);
                 Route::patch('/subjects/{subject}', [AcademicRecordController::class, 'updateSubject'])->whereNumber('subject');
                 Route::delete('/subjects/{subject}', [AcademicRecordController::class, 'destroySubject'])->whereNumber('subject');
-                Route::get('/class-subjects', [AcademicRecordController::class, 'classSubjects']);
                 Route::post('/class-subjects', [AcademicRecordController::class, 'assignSubject']);
                 Route::delete('/class-subjects/{classSubject}', [AcademicRecordController::class, 'destroyClassSubject'])->whereNumber('classSubject');
 
-                Route::get('/timetable-periods', [AcademicRecordController::class, 'timetablePeriods']);
                 Route::post('/timetable-periods', [AcademicRecordController::class, 'storeTimetablePeriod']);
                 Route::patch('/timetable-periods/{timetablePeriod}', [AcademicRecordController::class, 'updateTimetablePeriod'])->whereNumber('timetablePeriod');
                 Route::delete('/timetable-periods/{timetablePeriod}', [AcademicRecordController::class, 'destroyTimetablePeriod'])->whereNumber('timetablePeriod');
-                Route::get('/timetable-entries', [AcademicRecordController::class, 'timetableEntries']);
                 Route::post('/timetable-entries', [AcademicRecordController::class, 'storeTimetableEntry']);
                 Route::patch('/timetable-entries/{timetableEntry}', [AcademicRecordController::class, 'updateTimetableEntry'])->whereNumber('timetableEntry');
                 Route::delete('/timetable-entries/{timetableEntry}', [AcademicRecordController::class, 'destroyTimetableEntry'])->whereNumber('timetableEntry');
 
-                Route::get('/grading-scales', [AcademicRecordController::class, 'gradingScales']);
                 Route::post('/grading-scales', [AcademicRecordController::class, 'storeGradingScale']);
                 Route::patch('/grading-scales/{gradingScale}', [AcademicRecordController::class, 'updateGradingScale'])->whereNumber('gradingScale');
                 Route::delete('/grading-scales/{gradingScale}', [AcademicRecordController::class, 'destroyGradingScale'])->whereNumber('gradingScale');
@@ -170,14 +185,20 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
             Route::middleware('module.permission:marks')->group(function (): void {
                 Route::get('/examinations', [AcademicRecordController::class, 'examinations']);
+                Route::get('/examinations/{examination}/subjects', [AcademicRecordController::class, 'examinationSubjects'])->whereNumber('examination');
+                Route::get('/examinations/{examination}/results', [AcademicRecordController::class, 'results'])->whereNumber('examination');
+            });
+
+            Route::middleware('permission:academics.manage')->group(function (): void {
                 Route::post('/examinations', [AcademicRecordController::class, 'storeExamination']);
                 Route::patch('/examinations/{examination}', [AcademicRecordController::class, 'updateExamination'])->whereNumber('examination');
                 Route::delete('/examinations/{examination}', [AcademicRecordController::class, 'destroyExamination'])->whereNumber('examination');
-                Route::get('/examinations/{examination}/subjects', [AcademicRecordController::class, 'examinationSubjects'])->whereNumber('examination');
                 Route::post('/examinations/{examination}/subjects', [AcademicRecordController::class, 'storeExaminationSubject'])->whereNumber('examination');
                 Route::delete('/examination-subjects/{examinationSubject}', [AcademicRecordController::class, 'destroyExaminationSubject'])->whereNumber('examinationSubject');
+            });
+
+            Route::middleware('permission:marks.enter')->group(function (): void {
                 Route::post('/examinations/{examination}/marks', [AcademicRecordController::class, 'storeMarks'])->whereNumber('examination');
-                Route::get('/examinations/{examination}/results', [AcademicRecordController::class, 'results'])->whereNumber('examination');
             });
 
             Route::middleware('permission:marks.publish')->group(function (): void {
@@ -188,6 +209,18 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::middleware('module.permission:attendance')->group(function (): void {
                 Route::get('/attendance', [WorkspaceController::class, 'attendance']);
                 Route::post('/attendance', [WorkspaceController::class, 'storeAttendance']);
+            });
+
+            Route::middleware('permission:attendance.manage')->group(function (): void {
+                Route::get('/teacher-attendance', [TeacherAttendanceController::class, 'index']);
+                Route::get('/teacher-attendance/summary', [TeacherAttendanceController::class, 'summary']);
+                Route::post('/teacher-attendance', [TeacherAttendanceController::class, 'store']);
+                Route::post('/teacher-attendance/bulk', [TeacherAttendanceController::class, 'bulkStore']);
+                Route::get('/teacher-attendance/history', [TeacherAttendanceController::class, 'history']);
+                Route::get('/teacher-attendance/statistics', [TeacherAttendanceController::class, 'statistics']);
+                Route::get('/teacher-attendance/{teacherAttendance}', [TeacherAttendanceController::class, 'show'])->whereNumber('teacherAttendance');
+                Route::patch('/teacher-attendance/{teacherAttendance}', [TeacherAttendanceController::class, 'update'])->whereNumber('teacherAttendance');
+                Route::delete('/teacher-attendance/{teacherAttendance}', [TeacherAttendanceController::class, 'destroy'])->whereNumber('teacherAttendance');
             });
 
             Route::middleware('module.permission:finance')->group(function (): void {

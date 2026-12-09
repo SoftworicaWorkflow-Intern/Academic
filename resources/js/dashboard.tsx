@@ -7,7 +7,7 @@ import {
     Bell, CheckCircle, Minus, Building2, Activity,
     Banknote, CreditCard, BookMarked, Award, Calendar,
 } from 'lucide-react';
-import { api } from './api';
+import { api, getWorkspaceUser } from './api';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -239,14 +239,14 @@ function DashboardSkeleton() {
 // ─── Quick Actions ────────────────────────────────────────────────────────────
 
 const quickActions = [
-    { label: 'Register Student', icon: <UserPlus className="size-4" />, to: '/students/create', color: 'bg-blue-50 text-blue-700 hover:bg-blue-100' },
-    { label: 'Add Teacher', icon: <GraduationCap className="size-4" />, to: '/teachers', color: 'bg-violet-50 text-violet-700 hover:bg-violet-100' },
-    { label: 'Add Staff', icon: <Building2 className="size-4" />, to: '/staff', color: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100' },
-    { label: 'Create Invoice', icon: <FileText className="size-4" />, to: '/invoices', color: 'bg-amber-50 text-amber-700 hover:bg-amber-100' },
-    { label: 'Collect Fee', icon: <Banknote className="size-4" />, to: '/fee-collection', color: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' },
-    { label: 'Take Attendance', icon: <CalendarCheck className="size-4" />, to: '/attendance/students', color: 'bg-cyan-50 text-cyan-700 hover:bg-cyan-100' },
-    { label: 'Add Class', icon: <Layers className="size-4" />, to: '/classes', color: 'bg-rose-50 text-rose-700 hover:bg-rose-100' },
-    { label: 'Add Subject', icon: <BookOpen className="size-4" />, to: '/subjects', color: 'bg-orange-50 text-orange-700 hover:bg-orange-100' },
+    { label: 'Register Student', permission: 'students.manage', icon: <UserPlus className="size-4" />, to: '/students/create', color: 'bg-blue-50 text-blue-700 hover:bg-blue-100' },
+    { label: 'Add Teacher', permission: 'teachers.manage', icon: <GraduationCap className="size-4" />, to: '/teachers', color: 'bg-violet-50 text-violet-700 hover:bg-violet-100' },
+    { label: 'Add Staff', permission: 'staff.manage', icon: <Building2 className="size-4" />, to: '/staff', color: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100' },
+    { label: 'Create Invoice', permission: 'finance.manage', icon: <FileText className="size-4" />, to: '/invoices', color: 'bg-amber-50 text-amber-700 hover:bg-amber-100' },
+    { label: 'Collect Fee', permission: 'finance.collect', icon: <Banknote className="size-4" />, to: '/fee-collection', color: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' },
+    { label: 'Take Attendance', permission: 'attendance.manage', icon: <CalendarCheck className="size-4" />, to: '/attendance/students', color: 'bg-cyan-50 text-cyan-700 hover:bg-cyan-100' },
+    { label: 'Add Class', permission: 'academics.manage', icon: <Layers className="size-4" />, to: '/classes', color: 'bg-rose-50 text-rose-700 hover:bg-rose-100' },
+    { label: 'Add Subject', permission: 'academics.manage', icon: <BookOpen className="size-4" />, to: '/subjects', color: 'bg-orange-50 text-orange-700 hover:bg-orange-100' },
 ];
 
 // ─── Main Dashboard ────────────────────────────────────────────────────────────
@@ -288,6 +288,9 @@ export function InstitutionHome() {
     const att = data.attendance;
     const fin = data.finance;
     const charts = data.charts;
+    const userPermissions = getWorkspaceUser()?.permissions ?? [];
+    const canViewFinance = userPermissions.includes('finance.manage') || userPermissions.includes('finance.collect');
+    const availableQuickActions = quickActions.filter((action) => userPermissions.includes(action.permission));
 
     // Admission trend
     const admissionChange = data.new_admissions_prev > 0
@@ -334,16 +337,16 @@ export function InstitutionHome() {
                         icon={<GraduationCap className="size-5" />} iconBg="bg-violet-50" iconColor="text-violet-700"
                         to="/teachers"
                     />
-                    <SummaryCard
+                    {userPermissions.includes('staff.manage') && <SummaryCard
                         title="Total Staff" value={data.staff_total.toLocaleString()}
                         icon={<Building2 className="size-5" />} iconBg="bg-indigo-50" iconColor="text-indigo-700"
                         to="/staff"
-                    />
+                    />}
                     <SummaryCard
                         title="Classes" value={data.classes_total.toLocaleString()}
                         icon={<Layers className="size-5" />} iconBg="bg-cyan-50" iconColor="text-cyan-700"
                         sub={`${data.sections_total} sections`}
-                        to="/classes"
+                        to={userPermissions.includes('academics.manage') ? '/classes' : undefined}
                     />
                     <SummaryCard
                         title="Today's Attendance" value={`${att.today_pct}%`}
@@ -351,6 +354,7 @@ export function InstitutionHome() {
                         sub={`${att.today_present} present of ${att.today_total}`}
                         to="/attendance/students"
                     />
+                    {canViewFinance && <>
                     <SummaryCard
                         title="Fee Collection" value={fmt(fin.month_collection, currency)}
                         icon={<Wallet className="size-5" />} iconBg="bg-amber-50" iconColor="text-amber-700"
@@ -378,6 +382,7 @@ export function InstitutionHome() {
                         icon={<Banknote className="size-5" />} iconBg="bg-teal-50" iconColor="text-teal-700"
                         to="/financial-reports"
                     />
+                    </>}
                 </div>
             </div>
 
@@ -385,7 +390,7 @@ export function InstitutionHome() {
             <div>
                 <SectionTitle title="Quick Actions" sub="Common tasks at a glance" />
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-                    {quickActions.map((a) => (
+                    {availableQuickActions.map((a) => (
                         <Link
                             key={a.label} to={a.to}
                             className={`flex flex-col items-center gap-2 rounded-xl border border-transparent px-3 py-4 text-center text-xs font-medium transition-all hover:border-slate-200 ${a.color}`}
@@ -447,7 +452,7 @@ export function InstitutionHome() {
                 </div>
 
                 {/* Finance summary */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                {canViewFinance && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="mb-4 flex items-center justify-between">
                         <div>
                             <p className="text-sm font-semibold text-slate-900">Finance Overview</p>
@@ -475,7 +480,7 @@ export function InstitutionHome() {
                             <p className="text-[10px] text-amber-600">Unpaid</p>
                         </div>
                     </div>
-                </div>
+                </div>}
 
                 {/* Student overview */}
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -528,7 +533,7 @@ export function InstitutionHome() {
             {/* ── Charts Row ── */}
             <div className="grid gap-4 lg:grid-cols-2">
                 {/* Monthly fee collection chart */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                {canViewFinance && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="mb-4 flex items-center justify-between">
                         <div>
                             <p className="text-sm font-semibold text-slate-900">Monthly Fee Collection</p>
@@ -543,7 +548,7 @@ export function InstitutionHome() {
                     {charts.monthly_collection.length === 0 && (
                         <p className="mt-2 text-center text-xs text-slate-400">No collection data yet</p>
                     )}
-                </div>
+                </div>}
 
                 {/* Monthly attendance chart */}
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -670,7 +675,7 @@ export function InstitutionHome() {
                 </div>
 
                 {/* Overdue fees */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                {canViewFinance && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="mb-4 flex items-center justify-between">
                         <p className="text-sm font-semibold text-slate-900">Overdue Fee Invoices</p>
                         <AlertCircle className="size-4 text-rose-500" />
@@ -697,7 +702,7 @@ export function InstitutionHome() {
                     <Link to="/outstanding-fees" className="mt-3 flex items-center gap-1 text-xs font-medium text-rose-700 hover:text-rose-800">
                         View all <ChevronRight className="size-3" />
                     </Link>
-                </div>
+                </div>}
             </div>
 
             {/* ── Recent Activity ── */}
@@ -732,7 +737,7 @@ export function InstitutionHome() {
                 </div>
 
                 {/* Recent payments */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                {canViewFinance && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="mb-4 flex items-center justify-between">
                         <p className="text-sm font-semibold text-slate-900">Recent Fee Payments</p>
                         <CreditCard className="size-4 text-slate-400" />
@@ -760,7 +765,7 @@ export function InstitutionHome() {
                     <Link to="/payments" className="mt-2 flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800">
                         View all payments <ChevronRight className="size-3" />
                     </Link>
-                </div>
+                </div>}
 
                 {/* Recent teachers */}
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -792,7 +797,7 @@ export function InstitutionHome() {
                 </div>
 
                 {/* Recent invoices */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                {canViewFinance && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="mb-4 flex items-center justify-between">
                         <p className="text-sm font-semibold text-slate-900">Recent Invoices</p>
                         <FileText className="size-4 text-slate-400" />
@@ -822,7 +827,7 @@ export function InstitutionHome() {
                     <Link to="/invoices" className="mt-2 flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800">
                         View all invoices <ChevronRight className="size-3" />
                     </Link>
-                </div>
+                </div>}
             </div>
 
             {/* ── Notices ── */}

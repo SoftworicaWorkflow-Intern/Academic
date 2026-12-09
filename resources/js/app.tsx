@@ -44,6 +44,7 @@ import {
     InstitutionDetail,
     InstitutionHome,
     InstitutionList,
+    InstitutionUsersPage,
     NoticesPage,
     DocumentsPage,
     PlansPage,
@@ -55,11 +56,12 @@ import {
     StudentsPage,
     SubscriptionsPage,
     TeachersPage,
+    TeacherAttendancePage,
     publishAuth,
 } from './workspace';
 import { StaffPage } from './staff-page';
 import { AcademicSessionsPage, ClassesSectionsPage, SubjectsPage, TimetablePage, ExaminationsPage, MarksResultsPage } from './academic-modules';
-import { ActivityLogsPage, InstitutionRolesPage, InstitutionUsersPage, MaintenancePage, ModuleManagementPage, PendingPage, RecordPage, SupportCenterPage } from './records';
+import { ActivityLogsPage, InstitutionRolesPage, MaintenancePage, ModuleManagementPage, PendingPage, RecordPage, SupportCenterPage } from './records';
 import { RoleDetailsPage, RoleFormPage, RoleManagementPage } from './role-management';
 
 interface AuthContextValue {
@@ -191,7 +193,7 @@ function App() {
                         <Route path="/timetable" element={<TimetablePage />} />
                         <Route path="/attendance" element={<AttendancePage />} />
                         <Route path="/attendance/students" element={<AttendancePage />} />
-                        <Route path="/attendance/teachers" element={<PendingPage title="Teacher attendance" detail="Student attendance is recorded today. Teacher attendance records are not stored yet." />} />
+                        <Route path="/attendance/teachers" element={<TeacherAttendancePage />} />
                         <Route path="/attendance/reports" element={<RecordPage title="Attendance reports" detail="Recent student attendance for this institution." url="/api/institution/attendance" />} />
                         <Route path="/invoices" element={<InvoicesPage />} />
                         <Route path="/fee-structures" element={<FeeManagementPage />} />

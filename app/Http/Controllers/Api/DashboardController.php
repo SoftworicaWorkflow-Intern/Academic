@@ -219,6 +219,7 @@ class DashboardController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
+        $canViewFinance = $user->can('finance.manage') || $user->can('finance.collect');
         $institution = $institutionContext->current();
         $filter = $request->input('filter', 'month'); // today|week|month|year
         $period = $this->period($filter);
@@ -437,8 +438,8 @@ class DashboardController extends Controller
                 'staff_total' => $staffTotal,
                 'classes_total' => $classesTotal,
                 'sections_total' => $sectionsTotal,
-                'invoices_total' => $invoicesTotal,
-                'pending_payments' => $pendingPayments,
+                'invoices_total' => $canViewFinance ? $invoicesTotal : 0,
+                'pending_payments' => $canViewFinance ? $pendingPayments : 0,
                 'new_admissions_month' => $newAdmissionsThisMonth,
                 'new_admissions_prev' => $newAdmissionsLastMonth,
                 // --- Attendance ---
@@ -453,7 +454,7 @@ class DashboardController extends Controller
                     'teacher_today_total' => $teacherTodayTotal,
                 ],
                 // --- Finance ---
-                'finance' => [
+                'finance' => $canViewFinance ? [
                     'today_collection' => (int) $todayCollection,
                     'month_collection' => (int) $monthCollection,
                     'total_collection' => (int) $totalCollection,
@@ -461,28 +462,36 @@ class DashboardController extends Controller
                     'paid_invoices' => $paidInvoices,
                     'unpaid_invoices' => $unpaidInvoices,
                     'period_collection' => (int) $periodPayments,
+                ] : [
+                    'today_collection' => 0,
+                    'month_collection' => 0,
+                    'total_collection' => 0,
+                    'outstanding' => 0,
+                    'paid_invoices' => 0,
+                    'unpaid_invoices' => 0,
+                    'period_collection' => 0,
                 ],
                 // --- Charts ---
                 'charts' => [
-                    'monthly_collection' => $monthlyCollection,
+                    'monthly_collection' => $canViewFinance ? $monthlyCollection : [],
                     'monthly_attendance' => $monthlyAttendance,
                     'enrollment_growth' => $enrollmentGrowth,
                     'gender_dist' => $genderDist,
                     'class_wise' => $classWise,
-                    'payment_methods' => $paymentMethodDist,
+                    'payment_methods' => $canViewFinance ? $paymentMethodDist : [],
                 ],
                 // --- Recent activity ---
                 'recent' => [
                     'students' => $recentStudents,
                     'teachers' => $recentTeachers,
-                    'payments' => $recentPayments,
-                    'invoices' => $recentInvoices,
+                    'payments' => $canViewFinance ? $recentPayments : [],
+                    'invoices' => $canViewFinance ? $recentInvoices : [],
                 ],
                 // --- Upcoming ---
                 'upcoming' => [
                     'examinations' => $upcomingExaminations,
                     'notices' => $upcomingNotices,
-                    'overdue_fees' => $overdueFees,
+                    'overdue_fees' => $canViewFinance ? $overdueFees : [],
                 ],
                 // --- Top performance ---
                 'top' => [

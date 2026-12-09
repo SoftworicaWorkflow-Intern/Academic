@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
     Bar,
     BarChart,
@@ -13,7 +13,10 @@ import {
     BookOpen,
     Building2,
     ArrowRight,
+    CalendarCheck,
+    ChevronRight,
     Download,
+    Edit2,
     Eye,
     EyeOff,
     FileText,
@@ -34,8 +37,8 @@ import {
     X,
 } from 'lucide-react';
 import { AppSidebar, visibleGroups, type NavGroup } from './sidebar';
-import { Link, Outlet, useNavigate, useParams } from 'react-router-dom';
-import { api, getErrorMessage, type AuthUser, type PlatformDashboard } from './api';
+import { Link, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { api, getErrorMessage, getWorkspaceUser, type AuthUser, type PlatformDashboard } from './api';
 import { TopNavbar } from './top-navbar';
 export { StudentsPage } from './students-page';
 
@@ -87,31 +90,41 @@ const platformNav: NavGroup[] = [
 ];
 
 const institutionNav: NavGroup[] = [
-    { label: 'Dashboard', icon: LayoutDashboard, items: [{ label: 'Dashboard', to: '/dashboard' }] },
-    { label: 'Student & Staff Management', icon: Users, items: [
+    { label: 'Overview', icon: LayoutDashboard, items: [{ label: 'Dashboard', to: '/dashboard' }] },
+    { label: 'People Management', icon: Users, items: [
+        { label: 'Teachers', to: '/teachers', any: ['teachers.view', 'teachers.manage'] },
         { label: 'Students', to: '/students', any: ['students.view', 'students.manage'] },
         { label: 'Staff Management', to: '/staff', any: ['staff.view', 'staff.manage'] },
     ] },
     { label: 'Academic Management', icon: BookOpen, items: [
-        { label: 'Academics', to: '/academics', any: ['academics.view', 'academics.manage'] },
-        { label: 'Classes & Sections', to: '/classes', any: ['academics.view', 'academics.manage'] },
-        { label: 'Subjects', to: '/subjects', any: ['academics.view', 'academics.manage'] },
-        { label: 'Timetable', to: '/timetable', any: ['academics.view', 'academics.manage'] },
-        { label: 'Examinations', to: '/examinations', any: ['marks.view', 'marks.enter', 'marks.manage'] },
         { label: 'Marks & Results', to: '/marks', any: ['marks.view', 'marks.enter', 'marks.manage'] },
+        { label: 'Classes', to: '/classes', any: ['academics.view', 'academics.manage'] },
+        { label: 'Sections', to: '/sections', any: ['academics.view', 'academics.manage'] },
+        { label: 'Roll Numbers', to: '/students?view=roll-numbers', any: ['students.view', 'students.manage'] },
+        { label: 'Subjects', to: '/subjects', any: ['academics.view', 'academics.manage'] },
+        { label: 'Examinations', to: '/examinations', any: ['marks.view', 'marks.enter', 'marks.manage'], children: [] },
+        { label: 'Timetable', to: '/timetable', any: ['academics.view', 'academics.manage'] },
+    ] },
+    { label: 'Finance', icon: Wallet, items: [
+        { label: 'Fee Management', to: '/fee-structures', any: ['finance.manage', 'finance.collect'], children: [
+            { label: 'Fee Structure', to: '/fee-structures', any: ['finance.view', 'finance.manage'] },
+            { label: 'Invoices', to: '/invoices', any: ['finance.manage', 'finance.collect'] },
+            { label: 'Fee Collection', to: '/fee-collection', any: ['finance.manage', 'finance.collect'] },
+            { label: 'Payments', to: '/payments', any: ['finance.manage', 'finance.collect'] },
+            { label: 'Outstanding Fees', to: '/outstanding-fees', any: ['finance.manage', 'finance.collect'] },
+        ] },
+        { label: 'Expenses', to: '/expenses', permission: 'finance.manage' },
     ] },
     { label: 'Attendance', icon: Bell, items: [
         { label: 'Student Attendance', to: '/attendance/students', any: ['attendance.view', 'attendance.manage'] },
-        { label: 'Teacher Attendance', to: '/attendance/teachers', any: ['attendance.view', 'attendance.manage'] },
         { label: 'Attendance Reports', to: '/attendance/reports', any: ['attendance.view', 'attendance.manage'] },
+        { label: 'Teacher Attendance', to: '/attendance/teachers', permission: 'attendance.manage' },
     ] },
-    { label: 'Accounting & Finance', icon: Wallet, items: [
-        { label: 'Fee Structures & Rules', to: '/fee-structures', any: ['finance.view', 'finance.manage'] },
-        { label: 'Invoices', to: '/invoices', any: ['finance.view', 'finance.manage'] },
-        { label: 'Payments', to: '/payments', any: ['finance.view', 'finance.manage', 'finance.collect'] },
-        { label: 'Fee Collection', to: '/fee-collection', any: ['finance.view', 'finance.manage', 'finance.collect'] },
-        { label: 'Outstanding Fees', to: '/outstanding-fees', any: ['finance.view', 'finance.manage', 'finance.collect'] },
-        { label: 'Expenses', to: '/expenses', permission: 'finance.manage' },
+    { label: 'Reports', icon: Receipt, items: [
+        { label: 'Academic Reports', to: '/marks', permission: 'reports.view' },
+        { label: 'Student Reports', to: '/students?view=reports', permission: 'reports.view' },
+        { label: 'Teacher Reports', to: '/teachers?view=reports', permission: 'reports.view' },
+        { label: 'Attendance Reports', to: '/attendance/reports', permission: 'attendance.view' },
         { label: 'Financial Reports', to: '/financial-reports', any: ['finance.view', 'finance.manage'] },
     ] },
     { label: 'Communication', icon: Bell, items: [
@@ -122,7 +135,11 @@ const institutionNav: NavGroup[] = [
         { label: 'User Management', to: '/users', any: ['institution.users.view', 'institution.users.manage'] },
         { label: 'Roles & Permissions', to: '/roles', any: ['institution.roles.view', 'institution.roles.manage'] },
         { label: 'Reports', to: '/reports' },
-        { label: 'Settings', to: '/settings' },
+    ] },
+    { label: 'Settings', icon: Settings, items: [
+        { label: 'School Profile', to: '/profile', permission: 'institution.settings.manage' },
+        { label: 'Change School Logo', to: '/settings?tab=logo', permission: 'institution.settings.manage' },
+        { label: 'Change Password', to: '/settings?tab=password', permission: 'institution.settings.manage' },
     ] },
 ];
 
@@ -139,29 +156,130 @@ export function PlatformApp() {
 
 export function InstitutionApp() {
     const { user } = useWorkspaceAuth();
-    const navigation = visibleGroups(institutionNav, user?.permissions ?? [], user?.roles ?? []);
+    const [examTypes, setExamTypes] = useState<string[]>([]);
+    const [navigationError, setNavigationError] = useState<string | null>(null);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        if (!user?.permissions.some((permission) => ['marks.view', 'marks.enter'].includes(permission))) {
+            setExamTypes([]);
+
+            return () => {
+                isMounted = false;
+            };
+        }
+
+        api.get<{ data: Array<{ exam_type: string }> }>('/api/institution/examinations')
+            .then(({ data }) => {
+                if (isMounted) {
+                    setExamTypes([...new Set(data.data.map((exam) => exam.exam_type).filter(Boolean))].sort());
+                    setNavigationError(null);
+                }
+            })
+            .catch((reason: unknown) => {
+                if (isMounted) {
+                    setNavigationError(getErrorMessage(reason, 'Unable to load examination navigation.'));
+                }
+            });
+
+        return () => {
+            isMounted = false;
+        };
+    }, [user?.id, user?.permissions]);
+
+    const navigation = visibleGroups(institutionNav.map((group) => ({
+        ...group,
+        items: group.items.map((item) => item.label !== 'Examinations' ? item : {
+            ...item,
+            children: examTypes.map((examType) => ({
+                label: examType,
+                to: `/examinations?exam_type=${encodeURIComponent(examType)}`,
+            })),
+        }),
+    })), user?.permissions ?? [], user?.roles ?? []);
 
     return (
-        <Shell audience="institution" navigation={navigation}>
-            <Outlet />
+        <Shell audience="institution" navigation={navigation} navigationError={navigationError}>
+            <InstitutionPageAccess>
+                <Outlet />
+            </InstitutionPageAccess>
         </Shell>
     );
+}
+
+function InstitutionPageAccess({ children }: { children: ReactNode }) {
+    const location = useLocation();
+    const user = getWorkspaceUser();
+    const path = location.pathname;
+    const permissions = user?.permissions ?? [];
+    const hasAny = (required: string[]) => required.some((permission) => permissions.includes(permission));
+    let allowed = true;
+
+    if (path.startsWith('/students')) {
+        allowed = hasAny(['students.view', 'students.manage']);
+    } else if (path.startsWith('/teachers')) {
+        allowed = hasAny(['teachers.view', 'teachers.manage']);
+    } else if (path.startsWith('/staff')) {
+        allowed = hasAny(['staff.view', 'staff.manage']);
+    } else if (['/academics', '/academic-sessions', '/classes', '/sections', '/subjects', '/timetable'].some((route) => path.startsWith(route))) {
+        allowed = hasAny(['academics.view', 'academics.manage']);
+    } else if (path.startsWith('/marks') || path.startsWith('/examinations')) {
+        allowed = hasAny(['marks.view', 'marks.enter']);
+    } else if (path.startsWith('/attendance/teachers')) {
+        allowed = permissions.includes('attendance.manage');
+    } else if (path.startsWith('/attendance')) {
+        allowed = hasAny(['attendance.view', 'attendance.manage']);
+    } else if (['/fee-structures', '/invoices', '/payments', '/fee-collection', '/outstanding-fees', '/fee-categories', '/fee-plans', '/payment-methods', '/scholarships', '/expenses', '/financial-reports', '/accounting', '/finance', '/ledger'].some((route) => path.startsWith(route))) {
+        allowed = hasAny(['finance.view', 'finance.manage', 'finance.collect']);
+    } else if (path.startsWith('/accountant')) {
+        allowed = hasAny(['finance.view', 'finance.manage', 'finance.collect']);
+    } else if (path.startsWith('/teacher')) {
+        allowed = permissions.includes('marks.enter');
+    } else if (path.startsWith('/users')) {
+        allowed = hasAny(['institution.users.view', 'institution.users.manage']);
+    } else if (path.startsWith('/roles')) {
+        allowed = hasAny(['institution.roles.view', 'institution.roles.manage']);
+    } else if (['/settings', '/profile'].some((route) => path.startsWith(route))) {
+        allowed = permissions.includes('institution.settings.manage');
+    } else if (path.startsWith('/notices') || path.startsWith('/documents')) {
+        allowed = permissions.includes('notices.manage');
+    } else if (path.startsWith('/reports')) {
+        allowed = permissions.includes('reports.view');
+    }
+
+    if (!allowed) {
+        return (
+            <section role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+                You do not have permission to access this section.
+            </section>
+        );
+    }
+
+    return children;
 }
 
 function Shell({
     audience,
     navigation,
+    navigationError,
     children,
 }: {
     audience: 'platform' | 'institution';
     navigation: NavGroup[];
+    navigationError?: string | null;
     children: ReactNode;
 }) {
     const { user, setUser } = useWorkspaceAuth();
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
-    const [collapsed, setCollapsed] = useState(false);
+    const [collapsed, setCollapsed] = useState(() => localStorage.getItem('campus-sidebar-collapsed') === 'true');
     const [query, setQuery] = useState('');
+    const location = useLocation();
+
+    useEffect(() => {
+        localStorage.setItem('campus-sidebar-collapsed', String(collapsed));
+    }, [collapsed]);
 
     async function logout() {
         await api.post('/api/logout');
@@ -172,9 +290,19 @@ function Shell({
     const filtered = navigation
         .map((group) => ({
             ...group,
-            items: group.items.filter((item) => `${group.label} ${item.label}`.toLowerCase().includes(query.toLowerCase())),
+            items: group.items
+                .map((item) => ({
+                    ...item,
+                    children: item.children?.filter((child) => `${group.label} ${item.label} ${child.label}`.toLowerCase().includes(query.toLowerCase())),
+                }))
+                .filter((item) => `${group.label} ${item.label}`.toLowerCase().includes(query.toLowerCase()) || item.children?.length),
         }))
         .filter((group) => group.items.length > 0);
+    const currentItem = navigation.flatMap((group) => group.items.flatMap((item) => [
+        { label: item.label, to: item.to, group: group.label },
+        ...(item.children ?? []).map((child) => ({ label: child.label, to: child.to, group: group.label })),
+    ])).find((item) => item.to.split('?')[0] === location.pathname
+        && (!item.to.includes('?') || new URLSearchParams(item.to.split('?')[1]).toString() === new URLSearchParams(location.search).toString()));
 
     return (
         <div className={`flex min-h-screen flex-col bg-[#f4f6f8] text-slate-900 lg:grid lg:grid-rows-[minmax(0,1fr)] ${collapsed ? 'lg:grid-cols-[76px_minmax(0,1fr)]' : 'lg:grid-cols-[272px_minmax(0,1fr)]'}`}>
@@ -204,6 +332,11 @@ function Shell({
             <div className="flex min-h-screen min-w-0 flex-1 flex-col">
                 <TopNavbar user={user} onOpenMenu={() => setOpen(true)} onLogout={logout} />
                 <motion.main initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 sm:px-6">
+                    <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 text-xs text-slate-500">
+                        <Link to={audience === 'platform' ? '/admin/dashboard' : '/dashboard'} className="hover:text-blue-700">Overview</Link>
+                        {currentItem && <><span aria-hidden="true">/</span><span>{currentItem.group}</span><span aria-hidden="true">/</span><span className="font-medium text-slate-700">{currentItem.label}</span></>}
+                    </nav>
+                    {navigationError && <p role="status" className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{navigationError}</p>}
                     {children}
                 </motion.main>
             </div>
@@ -995,6 +1128,7 @@ interface StudentRow {
 export function TeachersPage() {
     const [rows, setRows] = useState<Array<{ id: number; employee_code: string; first_name: string; last_name: string; department: string | null }>>([]);
     const [error, setError] = useState<string | null>(null);
+    const canManageTeachers = getWorkspaceUser()?.permissions.includes('teachers.manage') ?? false;
 
     function load() {
         api.get<{ data: Array<{ id: number; employee_code: string; first_name: string; last_name: string; department: string | null }> }>('/api/institution/teachers')
@@ -1021,7 +1155,7 @@ export function TeachersPage() {
         <>
             <PageTitle title="Teachers" detail="Employee records stay inside this institution." />
             {error && <p className="mb-3 text-sm text-rose-700">{error}</p>}
-            <Panel>
+            {canManageTeachers && <Panel>
                 <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
                     <input name="first_name" required placeholder="First name" className={inputClass} />
                     <input name="last_name" required placeholder="Last name" className={inputClass} />
@@ -1029,7 +1163,7 @@ export function TeachersPage() {
                     <input name="department" placeholder="Department" className={inputClass} />
                     <button className="h-11 rounded-xl bg-blue-700 text-sm font-semibold text-white">Add teacher</button>
                 </form>
-            </Panel>
+            </Panel>}
             <ul className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white px-5">
                 {rows.map((teacher) => <li key={teacher.id} className="flex justify-between py-3 text-sm"><span>{teacher.first_name} {teacher.last_name}</span><span className="text-slate-500">{teacher.employee_code}</span></li>)}
             </ul>
@@ -1127,6 +1261,7 @@ export function AttendancePage() {
     const [records, setRecords] = useState<AttendanceRow[]>([]);
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const canManageAttendance = getWorkspaceUser()?.permissions.includes('attendance.manage') ?? false;
 
     function loadRecords() {
         api.get<{ data: AttendanceRow[] }>('/api/institution/attendance')
@@ -1160,7 +1295,7 @@ export function AttendancePage() {
             <PageTitle title="Student attendance" detail="One record per student per day. Saving again updates that day." />
             {message && <p className="mb-3 text-sm text-emerald-700">{message}</p>}
             {error && <p className="mb-3 text-sm text-rose-700">{error}</p>}
-            <Panel>
+            {canManageAttendance && <Panel>
                 <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
                     <select name="student_id" required className={inputClass}>
                         <option value="">Student</option>
@@ -1174,7 +1309,7 @@ export function AttendancePage() {
                     </select>
                     <button className="h-11 rounded-xl bg-blue-700 text-sm font-semibold text-white">Save</button>
                 </form>
-            </Panel>
+            </Panel>}
             <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
                 <table className="w-full text-left text-sm">
                     <thead className="bg-slate-50 text-slate-500">
@@ -2103,8 +2238,763 @@ export function MarksPage() {
     );
 }
 
+interface TeacherAttendanceRow {
+    id: number;
+    attended_on: string;
+    status: string;
+    check_in: string | null;
+    check_out: string | null;
+    notes: string | null;
+    teacher?: { id: number; employee_code: string; first_name: string; last_name: string; department: string | null } | null;
+    marked_by?: { id: number; name: string } | null;
+}
+
+interface TeacherAttendanceSummary {
+    date: string;
+    total: number;
+    present: number;
+    absent: number;
+    late: number;
+    half_day: number;
+    on_leave: number;
+    not_marked: number;
+}
+
+interface TeacherRecord {
+    id: number;
+    employee_code: string;
+    first_name: string;
+    last_name: string;
+    department: string | null;
+}
+
+interface TeacherAttendanceStats {
+    summary: {
+        total_days: number;
+        total_records: number;
+        present: number;
+        absent: number;
+        late: number;
+        half_day: number;
+        on_leave: number;
+        attendance_rate: number;
+    };
+    monthly: Array<{
+        label: string;
+        total: number;
+        present: number;
+        absent: number;
+        late: number;
+        half_day: number;
+        on_leave: number;
+        rate: number;
+    }>;
+}
+
+function formatStatus(status: string): string {
+    return status.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function statusBadge(status: string) {
+    const styles: Record<string, string> = {
+        present: 'bg-emerald-50 text-emerald-700',
+        absent: 'bg-rose-50 text-rose-700',
+        late: 'bg-amber-50 text-amber-700',
+        half_day: 'bg-blue-50 text-blue-700',
+        on_leave: 'bg-violet-50 text-violet-700',
+    };
+    return <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${styles[status] ?? 'bg-slate-100 text-slate-700'}`}>{formatStatus(status)}</span>;
+}
+
+export function TeacherAttendancePage() {
+    const [teachers, setTeachers] = useState<TeacherRecord[]>([]);
+    const [records, setRecords] = useState<TeacherAttendanceRow[]>([]);
+    const [summary, setSummary] = useState<TeacherAttendanceSummary | null>(null);
+    const [stats, setStats] = useState<TeacherAttendanceStats | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [date, setDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+    const [search, setSearch] = useState('');
+    const [debounced, setDebounced] = useState('');
+    const [filters, setFilters] = useState({ department: '', status: '', from: '', to: '' });
+    const [perPage, setPerPage] = useState(30);
+    const [current, setCurrent] = useState(1);
+    const [open, setOpen] = useState(false);
+    const [editing, setEditing] = useState<TeacherAttendanceRow | null>(null);
+    const [view, setView] = useState<'mark' | 'history' | 'stats'>('mark');
+    const [bulkMode, setBulkMode] = useState(false);
+    const [selectedTeachers, setSelectedTeachers] = useState<Set<number>>(new Set());
+    const [bulkStatus, setBulkStatus] = useState<'present' | 'absent' | 'late' | 'half_day' | 'on_leave'>('present');
+    const [toast, setToast] = useState<string | null>(null);
+    const control = 'h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100';
+
+    useEffect(() => { const timer = window.setTimeout(() => setDebounced(search), 300); return () => window.clearTimeout(timer); }, [search]);
+    useEffect(() => { setCurrent(1); }, [debounced, filters, date, perPage]);
+
+    function loadTeachers() {
+        api.get<{ data: TeacherRecord[] }>('/api/institution/teachers?per_page=200')
+            .then(({ data }) => setTeachers(data.data ?? []))
+            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load teachers.')));
+    }
+
+    function loadSummary() {
+        api.get<{ data: TeacherAttendanceSummary }>(`/api/institution/teacher-attendance/summary?date=${date}`)
+            .then(({ data }) => setSummary(data.data))
+            .catch(() => undefined);
+    }
+
+    function loadRecords() {
+        api.get<{ data: TeacherAttendanceRow[]; current_page: number; last_page: number; total: number }>(
+            '/api/institution/teacher-attendance',
+            { params: { date, search: debounced, ...filters, per_page: perPage, page: current } }
+        )
+            .then(({ data }) => {
+                setRecords(data.data ?? []);
+                setCurrent(data.current_page);
+            })
+            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load attendance records.')));
+    }
+
+    function loadStats() {
+        api.get<{ data: TeacherAttendanceStats }>('/api/institution/teacher-attendance/statistics')
+            .then(({ data }) => setStats(data.data))
+            .catch(() => undefined);
+    }
+
+    useEffect(() => {
+        loadTeachers();
+        loadSummary();
+        loadRecords();
+        loadStats();
+    }, [debounced, filters, date, perPage, current, toast]);
+
+    async function submitBulkAttendance() {
+        if (selectedTeachers.size === 0) return;
+        setError(null);
+        try {
+            const records = Array.from(selectedTeachers).map((teacher_id) => ({
+                teacher_id,
+                status: bulkStatus,
+            }));
+            await api.post('/api/institution/teacher-attendance/bulk', { attended_on: date, records });
+            setToast(`Bulk attendance saved for ${selectedTeachers.size} teachers.`);
+            setSelectedTeachers(new Set());
+            setBulkMode(false);
+            loadSummary();
+            loadRecords();
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to save bulk attendance.'));
+        }
+    }
+
+    async function deleteAttendance(id: number) {
+        if (!window.confirm('Delete this attendance record?')) return;
+        setError(null);
+        try {
+            await api.delete(`/api/institution/teacher-attendance/${id}`);
+            setToast('Attendance record deleted.');
+            loadSummary();
+            loadRecords();
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to delete attendance.'));
+        }
+    }
+
+    function handleTeacherSelect(teacherId: number) {
+        setSelectedTeachers((prev) => {
+            const next = new Set(prev);
+            if (next.has(teacherId)) next.delete(teacherId);
+            else next.add(teacherId);
+            return next;
+        });
+    }
+
+    function handleSelectAll() {
+        if (selectedTeachers.size === records.length) {
+            setSelectedTeachers(new Set());
+        } else {
+            setSelectedTeachers(new Set(records.map((r) => r.teacher?.id).filter(Boolean) as number[]));
+        }
+    }
+
+    function exportCSV() {
+        const headers = ['Date', 'Teacher', 'Employee ID', 'Department', 'Status', 'Check In', 'Check Out', 'Notes', 'Marked By'];
+        const rows = records.map((r) => [
+            r.attended_on?.slice(0, 10) ?? '',
+            r.teacher ? `${r.teacher.first_name} ${r.teacher.last_name}` : '',
+            r.teacher?.employee_code ?? '',
+            r.teacher?.department ?? '',
+            formatStatus(r.status),
+            r.check_in ?? '',
+            r.check_out ?? '',
+            r.notes ?? '',
+            r.marked_by?.name ?? '',
+        ]);
+        const csv = [headers.join(','), ...rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `teacher-attendance-${date}.csv`;
+        link.click();
+        setToast('CSV exported successfully.');
+    }
+
+    const resetFilters = () => { setSearch(''); setFilters({ department: '', status: '', from: '', to: '' }); };
+
+    const departments = [...new Set(teachers.map((t) => t.department).filter(Boolean))] as string[];
+
+    return (
+        <div>
+            {toast && <p className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{toast}</p>}
+            {error && <p className="mb-4 text-sm text-rose-700">{error}</p>}
+
+            <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                    <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Teacher Attendance</h1>
+                    <p className="mt-1 text-sm text-slate-500">Mark and manage daily teacher attendance records.</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => { setView('mark'); setBulkMode(false); }} className={`h-11 rounded-xl px-4 text-sm font-medium transition ${view === 'mark' ? 'bg-blue-700 text-white' : 'border border-slate-200 text-slate-700 hover:bg-slate-50'}`}>Mark Attendance</button>
+                    <button type="button" onClick={() => { setView('history'); setBulkMode(false); }} className={`h-11 rounded-xl px-4 text-sm font-medium transition ${view === 'history' ? 'bg-blue-700 text-white' : 'border border-slate-200 text-slate-700 hover:bg-slate-50'}`}>History</button>
+                    <button type="button" onClick={() => { setView('stats'); setBulkMode(false); }} className={`h-11 rounded-xl px-4 text-sm font-medium transition ${view === 'stats' ? 'bg-blue-700 text-white' : 'border border-slate-200 text-slate-700 hover:bg-slate-50'}`}>Statistics</button>
+                </div>
+            </div>
+
+            {view === 'mark' && (
+                <>
+                    <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+                        <SummaryCard label="Total Teachers" value={summary?.total ?? 0} tone="text-blue-700 bg-blue-50" />
+                        <SummaryCard label="Present" value={summary?.present ?? 0} tone="text-emerald-700 bg-emerald-50" />
+                        <SummaryCard label="Absent" value={summary?.absent ?? 0} tone="text-rose-700 bg-rose-50" />
+                        <SummaryCard label="Late" value={summary?.late ?? 0} tone="text-amber-700 bg-amber-50" />
+                        <SummaryCard label="Half Day" value={summary?.half_day ?? 0} tone="text-blue-700 bg-blue-50" />
+                        <SummaryCard label="On Leave" value={summary?.on_leave ?? 0} tone="text-violet-700 bg-violet-50" />
+                    </div>
+
+                    <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4">
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                            <Filter label="Date" wide>
+                                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={control} />
+                            </Filter>
+                            <Filter label="Search">
+                                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Teacher name or ID" className={control} />
+                            </Filter>
+                            <Filter label="Department">
+                                <select value={filters.department} onChange={(e) => setFilters({ ...filters, department: e.target.value })} className={control}>
+                                    <option value="">All departments</option>
+                                    {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+                                </select>
+                            </Filter>
+                            <Filter label="Status">
+                                <select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} className={control}>
+                                    <option value="">All statuses</option>
+                                    <option value="present">Present</option>
+                                    <option value="absent">Absent</option>
+                                    <option value="late">Late</option>
+                                    <option value="half_day">Half Day</option>
+                                    <option value="on_leave">On Leave</option>
+                                </select>
+                            </Filter>
+                        </div>
+                        <div className="mt-3 flex flex-wrap justify-end gap-2">
+                            <button type="button" onClick={resetFilters} className="h-9 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50">Reset filters</button>
+                            <button type="button" onClick={() => setBulkMode(!bulkMode)} className={`h-9 rounded-lg px-3 text-sm font-medium ${bulkMode ? 'bg-blue-700 text-white' : 'border border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
+                                {bulkMode ? 'Exit Bulk Mode' : 'Bulk Mode'}
+                            </button>
+                            {bulkMode && selectedTeachers.size > 0 && (
+                                <div className="flex items-center gap-2">
+                                    <span className="text-sm text-slate-600">Status:</span>
+                                    <select value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value as typeof bulkStatus)} className="h-9 rounded-lg border border-slate-200 px-3 text-sm">
+                                        <option value="present">Present</option>
+                                        <option value="absent">Absent</option>
+                                        <option value="late">Late</option>
+                                        <option value="half_day">Half Day</option>
+                                        <option value="on_leave">On Leave</option>
+                                    </select>
+                                    <button type="button" onClick={submitBulkAttendance} className="h-9 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white">Apply to {selectedTeachers.size}</button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {records.length === 0 && !bulkMode && (
+                        <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-8 text-center">
+                            <CalendarCheck className="mx-auto mb-3 size-12 text-slate-300" />
+                            <p className="text-lg font-medium text-slate-900">No attendance marked for {new Date(date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
+                            <p className="mt-1 text-sm text-slate-500">Click the button below to start marking teacher attendance.</p>
+                            <button type="button" onClick={() => { setOpen(true); setEditing(null); }} className="mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800">
+                                <CalendarCheck className="size-4" /> Mark Attendance
+                            </button>
+                        </div>
+                    )}
+
+                    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                        <table className="w-full min-w-[900px] text-left text-sm">
+                            <thead className="sticky top-0 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                                <tr>
+                                    {bulkMode && <th className="px-4 py-3 font-medium w-10"><input type="checkbox" checked={selectedTeachers.size === records.length && records.length > 0} onChange={handleSelectAll} className="size-4 rounded border-slate-300 text-blue-700" /></th>}
+                                    {['Teacher', 'Employee ID', 'Department', 'Status', 'Check In', 'Check Out', 'Notes', 'Marked By', ''].map((h) => <th key={h || 'actions'} className="px-4 py-3 font-medium">{h}</th>)}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {records.map((record) => (
+                                    <tr key={record.id} className="border-t border-slate-100 hover:bg-slate-50/80">
+                                        {bulkMode && <td className="px-4 py-3"><input type="checkbox" checked={selectedTeachers.has(record.teacher?.id ?? 0)} onChange={() => handleTeacherSelect(record.teacher?.id ?? 0)} className="size-4 rounded border-slate-300 text-blue-700" /></td>}
+                                        <td className="px-4 py-3">
+                                            <div className="flex items-center gap-3">
+                                                <div className="flex size-9 items-center justify-center rounded-full bg-violet-100 text-xs font-medium text-violet-700">
+                                                    {record.teacher?.first_name?.slice(0, 1) ?? 'T'}{record.teacher?.last_name?.slice(0, 1) ?? ''}
+                                                </div>
+                                                <div>
+                                                    <p className="font-medium text-slate-900">{record.teacher ? `${record.teacher.first_name} ${record.teacher.last_name}` : '—'}</p>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td className="px-4 py-3 text-slate-700">{record.teacher?.employee_code ?? '—'}</td>
+                                        <td className="px-4 py-3 text-slate-700">{record.teacher?.department ?? '—'}</td>
+                                        <td className="px-4 py-3">{statusBadge(record.status)}</td>
+                                        <td className="px-4 py-3 text-slate-700">{record.check_in ?? '—'}</td>
+                                        <td className="px-4 py-3 text-slate-700">{record.check_out ?? '—'}</td>
+                                        <td className="px-4 py-3 text-slate-700 max-w-xs truncate">{record.notes ?? '—'}</td>
+                                        <td className="px-4 py-3 text-slate-700 text-xs">{record.marked_by?.name ?? '—'}</td>
+                                        <td className="px-4 py-3">
+                                            <div className="flex items-center gap-1">
+                                                <button type="button" onClick={() => { setEditing(record); setOpen(true); }} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Edit"><Edit2 className="size-4" /></button>
+                                                <button type="button" onClick={() => deleteAttendance(record.id)} className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" aria-label="Delete"><Trash2 className="size-4" /></button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {records.length === 0 && !bulkMode && (
+                                    <tr><td colSpan={bulkMode ? 10 : 9} className="px-4 py-12 text-center text-sm text-slate-500">No attendance records for this date.</td></tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {records.length > 0 && (
+                        <div className="mt-4 flex flex-col gap-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+                            <p>Showing {records.length} records for {new Date(date).toLocaleDateString()}</p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <select value={perPage} onChange={(e) => setPerPage(Number(e.target.value))} className="h-9 rounded-lg border border-slate-200 px-2">
+                                    {[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size} / page</option>)}
+                                </select>
+                                <button type="button" onClick={exportCSV} className="h-9 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5">
+                                    <Download className="size-3.5" /> Export CSV
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    <AnimatePresence>
+                        {open && <TeacherAttendanceForm
+                            teachers={teachers}
+                            date={date}
+                            record={editing}
+                            onClose={() => { setOpen(false); setEditing(null); }}
+                            onSaved={(msg) => { setToast(msg); loadSummary(); loadRecords(); }}
+                        />}
+                    </AnimatePresence>
+                </>
+            )}
+
+            {view === 'history' && (
+                <>
+                    <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4">
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                            <Filter label="From" wide>
+                                <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} className={control} />
+                            </Filter>
+                            <Filter label="To">
+                                <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} className={control} />
+                            </Filter>
+                            <Filter label="Search">
+                                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Teacher name or ID" className={control} />
+                            </Filter>
+                            <Filter label="Department">
+                                <select value={filters.department} onChange={(e) => setFilters({ ...filters, department: e.target.value })} className={control}>
+                                    <option value="">All departments</option>
+                                    {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+                                </select>
+                            </Filter>
+                            <Filter label="Status">
+                                <select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} className={control}>
+                                    <option value="">All statuses</option>
+                                    <option value="present">Present</option>
+                                    <option value="absent">Absent</option>
+                                    <option value="late">Late</option>
+                                    <option value="half_day">Half Day</option>
+                                    <option value="on_leave">On Leave</option>
+                                </select>
+                            </Filter>
+                        </div>
+                        <div className="mt-3 flex justify-end">
+                            <button type="button" onClick={resetFilters} className="h-9 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50">Reset filters</button>
+                        </div>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                        <table className="w-full min-w-[900px] text-left text-sm">
+                            <thead className="sticky top-0 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                                <tr>
+                                    {['Date', 'Teacher', 'Employee ID', 'Department', 'Status', 'Check In', 'Check Out', 'Notes', 'Marked By'].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {records.map((record) => (
+                                    <tr key={record.id} className="border-t border-slate-100 hover:bg-slate-50/80">
+                                        <td className="px-4 py-3 text-slate-700">{record.attended_on?.slice(0, 10)}</td>
+                                        <td className="px-4 py-3 font-medium text-slate-900">{record.teacher ? `${record.teacher.first_name} ${record.teacher.last_name}` : '—'}</td>
+                                        <td className="px-4 py-3 text-slate-700">{record.teacher?.employee_code ?? '—'}</td>
+                                        <td className="px-4 py-3 text-slate-700">{record.teacher?.department ?? '—'}</td>
+                                        <td className="px-4 py-3">{statusBadge(record.status)}</td>
+                                        <td className="px-4 py-3 text-slate-700">{record.check_in ?? '—'}</td>
+                                        <td className="px-4 py-3 text-slate-700">{record.check_out ?? '—'}</td>
+                                        <td className="px-4 py-3 text-slate-700 max-w-xs truncate">{record.notes ?? '—'}</td>
+                                        <td className="px-4 py-3 text-slate-700 text-xs">{record.marked_by?.name ?? '—'}</td>
+                                    </tr>
+                                ))}
+                                {records.length === 0 && <tr><td colSpan={9} className="px-4 py-12 text-center text-sm text-slate-500">No attendance records found.</td></tr>}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {records.length > 0 && (
+                        <div className="mt-4 flex flex-col gap-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+                            <p>Showing {records.length} records</p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <select value={perPage} onChange={(e) => setPerPage(Number(e.target.value))} className="h-9 rounded-lg border border-slate-200 px-2">
+                                    {[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size} / page</option>)}
+                                </select>
+                                <button type="button" onClick={exportCSV} className="h-9 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5">
+                                    <Download className="size-3.5" /> Export CSV
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </>
+            )}
+
+            {view === 'stats' && (
+                <>
+                    <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4">
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                            <Filter label="Period">
+                                <select value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} className={control}>
+                                    <option value="">Custom</option>
+                                    <option value="daily">Daily</option>
+                                    <option value="weekly">Weekly</option>
+                                    <option value="monthly">Monthly</option>
+                                    <option value="yearly">Yearly</option>
+                                </select>
+                            </Filter>
+                        </div>
+                    </div>
+
+                    {stats && (
+                        <>
+                            <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                                <SummaryCard label="Total Days" value={stats.summary.total_days} tone="text-blue-700 bg-blue-50" />
+                                <SummaryCard label="Total Records" value={stats.summary.total_records} tone="text-slate-700 bg-slate-100" />
+                                <SummaryCard label="Attendance Rate" value={`${stats.summary.attendance_rate}%`} tone="text-emerald-700 bg-emerald-50" />
+                                <SummaryCard label="Present" value={stats.summary.present} tone="text-emerald-700 bg-emerald-50" />
+                            </div>
+
+                            <div className="mb-5 grid gap-4 lg:grid-cols-2">
+                                <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                                    <h3 className="mb-4 text-sm font-semibold text-slate-900">Monthly Attendance Trend</h3>
+                                    <div className="h-48">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart data={stats.monthly} layout="vertical">
+                                                <XAxis type="number" tick={{ fontSize: 11 }} />
+                                                <YAxis dataKey="label" type="category" width={80} tick={{ fontSize: 11 }} />
+                                                <Tooltip />
+                                                <Bar dataKey="present" fill="#10b981" name="Present" radius={[0, 4, 4, 0]} />
+                                                <Bar dataKey="absent" fill="#ef4444" name="Absent" radius={[0, 4, 4, 0]} />
+                                                <Bar dataKey="late" fill="#f59e0b" name="Late" radius={[0, 4, 4, 0]} />
+                                                <Bar dataKey="half_day" fill="#3b82f6" name="Half Day" radius={[0, 4, 4, 0]} />
+                                                <Bar dataKey="on_leave" fill="#8b5cf6" name="On Leave" radius={[0, 4, 4, 0]} />
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                </div>
+
+                                <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                                    <h3 className="mb-4 text-sm font-semibold text-slate-900">Attendance Rate Trend</h3>
+                                    <div className="h-48">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart data={stats.monthly} layout="vertical">
+                                                <XAxis type="number" tick={{ fontSize: 11 }} />
+                                                <YAxis dataKey="label" type="category" width={80} tick={{ fontSize: 11 }} />
+                                                <Tooltip />
+                                                <Bar dataKey="rate" fill="#6366f1" name="Rate %" radius={[0, 4, 4, 0]} />
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                                <h3 className="mb-4 text-sm font-semibold text-slate-900">Monthly Breakdown</h3>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full min-w-[700px] text-left text-sm">
+                                        <thead className="bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                                            <tr>
+                                                {['Month', 'Total Days', 'Present', 'Absent', 'Late', 'Half Day', 'On Leave', 'Rate'].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {stats.monthly.map((m, i) => (
+                                                <tr key={i} className="border-t border-slate-100 hover:bg-slate-50/80">
+                                                    <td className="px-4 py-3 font-medium text-slate-900">{m.label}</td>
+                                                    <td className="px-4 py-3 text-slate-700">{m.total}</td>
+                                                    <td className="px-4 py-3 text-emerald-700 font-medium">{m.present}</td>
+                                                    <td className="px-4 py-3 text-rose-700">{m.absent}</td>
+                                                    <td className="px-4 py-3 text-amber-700">{m.late}</td>
+                                                    <td className="px-4 py-3 text-blue-700">{m.half_day}</td>
+                                                    <td className="px-4 py-3 text-violet-700">{m.on_leave}</td>
+                                                    <td className="px-4 py-3 font-semibold text-slate-900">{m.rate}%</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </>
+                    )}
+
+                    {!stats && <p className="text-center text-slate-500 py-8">Loading statistics…</p>}
+                </>
+            )}
+        </div>
+    );
+}
+
+function SummaryCard({ label, value, tone }: { label: string; value: number | string; tone: string }) {
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="flex items-center justify-between">
+                <div>
+                    <p className="text-sm text-slate-500">{label}</p>
+                    <p className="mt-1 text-2xl font-semibold text-slate-900">{value}</p>
+                </div>
+                <span className={`rounded-xl p-2.5 ${tone}`}><CalendarCheck className="size-5" /></span>
+            </div>
+        </div>
+    );
+}
+
+function Filter({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
+    return (
+        <label className={`block ${wide ? 'sm:col-span-2' : ''}`}>
+            <span className="mb-1.5 block text-xs font-medium text-slate-500">{label}</span>
+            {children}
+        </label>
+    );
+}
+
+function TeacherAttendanceForm({ teachers, date, record, onClose, onSaved }: {
+    teachers: TeacherRecord[];
+    date: string;
+    record: TeacherAttendanceRow | null;
+    onClose: () => void;
+    onSaved: (message: string) => void;
+}) {
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+    async function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setSaving(true);
+        setError(null);
+        setFieldErrors({});
+        const form = event.currentTarget;
+        const body = new FormData(form);
+
+        try {
+            if (record) {
+                await api.patch(`/api/institution/teacher-attendance/${record.id}`, Object.fromEntries(body.entries()));
+                onSaved('Attendance updated.');
+            } else {
+                await api.post('/api/institution/teacher-attendance', { ...Object.fromEntries(body.entries()), teacher_id: Number(body.get('teacher_id')), attended_on: date });
+                onSaved('Attendance saved.');
+            }
+            onClose();
+        } catch (reason: unknown) {
+            if (reason && typeof reason === 'object' && 'isAxiosError' in reason) {
+                const axiosError = reason as { response?: { data?: { errors?: Record<string, string[]> } } };
+                const errors = axiosError.response?.data?.errors ?? {};
+                const mapped: Record<string, string> = {};
+                Object.entries(errors).forEach(([k, v]) => { mapped[k] = v[0]; });
+                setFieldErrors(mapped);
+            }
+            setError(getErrorMessage(reason, 'Unable to save attendance.'));
+            setSaving(false);
+        }
+    }
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/45 p-4 sm:p-8">
+            <div className="my-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-xl">
+                <div className="flex items-start justify-between border-b border-slate-100 px-6 py-4">
+                    <div>
+                        <h2 className="text-lg font-semibold text-slate-900">{record ? 'Edit Attendance' : 'Mark Attendance'}</h2>
+                        <p className="mt-0.5 text-sm text-slate-500">{record ? `For ${record.teacher?.first_name} ${record.teacher?.last_name}` : `Date: ${new Date(date).toLocaleDateString()}`}</p>
+                    </div>
+                    <button type="button" aria-label="Close" onClick={onClose} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X className="size-4" /></button>
+                </div>
+                <form onSubmit={submit} className="p-6 space-y-4">
+                    {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+                    <div>
+                        <label className="block text-xs font-medium text-slate-500">Teacher <span className="text-rose-500">*</span></label>
+                        <select name="teacher_id" required defaultValue={record?.teacher?.id ?? ''} disabled={!!record} className={`mt-1 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 ${record ? 'bg-slate-50' : ''}`}>
+                            <option value="">Select teacher</option>
+                            {teachers.map((t) => <option key={t.id} value={t.id}>{t.first_name} {t.last_name} ({t.employee_code}){t.department ? ` · ${t.department}` : ''}</option>)}
+                        </select>
+                        {fieldErrors.teacher_id && <p className="mt-1 text-xs text-rose-600">{fieldErrors.teacher_id}</p>}
+                    </div>
+                    <div>
+                        <label className="block text-xs font-medium text-slate-500">Status <span className="text-rose-500">*</span></label>
+                        <select name="status" required defaultValue={record?.status ?? 'present'} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15">
+                            <option value="present">Present</option>
+                            <option value="absent">Absent</option>
+                            <option value="late">Late</option>
+                            <option value="half_day">Half Day</option>
+                            <option value="on_leave">On Leave</option>
+                        </select>
+                        {fieldErrors.status && <p className="mt-1 text-xs text-rose-600">{fieldErrors.status}</p>}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label className="block text-xs font-medium text-slate-500">Check In</label>
+                            <input name="check_in" type="time" defaultValue={record?.check_in?.slice(0, 5) ?? ''} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-500">Check Out</label>
+                            <input name="check_out" type="time" defaultValue={record?.check_out?.slice(0, 5) ?? ''} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                        </div>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-medium text-slate-500">Notes</label>
+                        <textarea name="notes" defaultValue={record?.notes ?? ''} rows={3} className="mt-1 min-h-24 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" />
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2">
+                        <button type="button" onClick={onClose} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+                        <button disabled={saving} className="h-10 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60">{saving ? 'Saving…' : record ? 'Update' : 'Save'}</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}
+
 export function SettingsPage() {
     const { user } = useWorkspaceAuth();
+    const [searchParams] = useSearchParams();
+    const activeTab = searchParams.get('tab') ?? 'profile';
+    const [profile, setProfile] = useState<Record<string, string>>({});
+    const [logoUrl, setLogoUrl] = useState<string | null>(null);
+    const [message, setMessage] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const isInstitutionUser = Boolean(user?.institution);
+
+    useEffect(() => {
+        if (!isInstitutionUser) {
+            return;
+        }
+
+        api.get<{ data: Record<string, string | null> }>('/api/institution/profile')
+            .then(({ data }) => {
+                const { logo_url, ...values } = data.data;
+                setProfile(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value ?? ''])));
+                setLogoUrl(logo_url ?? null);
+            })
+            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load the school profile.')));
+    }, [isInstitutionUser]);
+
+    async function saveProfile(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setMessage(null);
+        setError(null);
+        const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+
+        try {
+            const { data } = await api.patch<{ data: Record<string, string | null> }>('/api/institution/profile', values);
+            const { logo_url, ...updatedProfile } = data.data;
+            setProfile(Object.fromEntries(Object.entries(updatedProfile).map(([key, value]) => [key, value ?? ''])));
+            setLogoUrl(logo_url ?? null);
+            setMessage('School profile saved.');
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to save the school profile.'));
+        }
+    }
+
+    async function saveLogo(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setMessage(null);
+        setError(null);
+        const formData = new FormData(event.currentTarget);
+
+        try {
+            const { data } = await api.post<{ data: { logo_url: string } }>('/api/institution/logo', formData);
+            setLogoUrl(`${data.data.logo_url}?updated=${Date.now()}`);
+            setMessage('School logo updated.');
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to upload the school logo.'));
+        }
+    }
+
+    if (isInstitutionUser) {
+        return (
+            <div className="space-y-4">
+                <PageTitle title={activeTab === 'logo' ? 'School logo' : activeTab === 'password' ? 'Change password' : 'School profile'} detail="Manage institution details and account settings." />
+                {message && <p role="status" className="text-sm text-emerald-700">{message}</p>}
+                {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+                {activeTab === 'logo' ? (
+                    <Panel>
+                        {logoUrl && <img src={logoUrl} alt="Current school logo" className="mb-4 size-24 rounded-xl border border-slate-200 object-contain p-2" />}
+                        <form onSubmit={saveLogo} className="grid max-w-lg gap-3">
+                            <input name="logo" type="file" accept=".jpg,.jpeg,.png,.webp" required className={inputClass} />
+                            <p className="text-xs text-slate-500">JPG, PNG, or WebP; maximum 2 MB.</p>
+                            <button className="h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">Upload logo</button>
+                        </form>
+                    </Panel>
+                ) : activeTab === 'password' ? (
+                    <PasswordForm />
+                ) : (
+                    <Panel>
+                        <form onSubmit={saveProfile} className="grid gap-3 md:grid-cols-2">
+                            {[
+                                ['name', 'School name'],
+                                ['registration_number', 'Registration number'],
+                                ['email', 'Email'],
+                                ['phone', 'Phone'],
+                                ['website', 'Website'],
+                                ['principal_name', 'Principal name'],
+                                ['province', 'Province'],
+                                ['district', 'District'],
+                                ['municipality', 'Municipality'],
+                                ['city', 'City'],
+                                ['country', 'Country'],
+                                ['ward', 'Ward'],
+                                ['address', 'Address'],
+                            ].map(([name, label]) => (
+                                <label key={name} className="grid gap-1 text-sm font-medium text-slate-700">
+                                    {label}
+                                    {name === 'address'
+                                        ? <textarea name={name} value={profile[name] ?? ''} onChange={(event) => setProfile({ ...profile, [name]: event.target.value })} className="min-h-20 rounded-xl border border-slate-200 p-3" />
+                                        : <input name={name} type={name === 'email' ? 'email' : 'text'} value={profile[name] ?? ''} onChange={(event) => setProfile({ ...profile, [name]: event.target.value })} className={inputClass} />}
+                                </label>
+                            ))}
+                            <div className="md:col-span-2">
+                                <button className="h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">Save school profile</button>
+                            </div>
+                        </form>
+                    </Panel>
+                )}
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-5">
@@ -2211,6 +3101,208 @@ export function ReportsPage() {
                 </Panel>
             )}
         </>
+    );
+}
+
+interface InstitutionManagedUser {
+    id: number;
+    name: string;
+    email: string;
+    username: string | null;
+    phone: string | null;
+    is_active: boolean;
+    role: string | null;
+}
+
+interface InstitutionRole {
+    id: number;
+    name: string;
+    permissions: Array<{ id: number; name: string }>;
+}
+
+export function InstitutionUsersPage() {
+    const canManageUsers = getWorkspaceUser()?.permissions.includes('institution.users.manage') ?? false;
+    const [users, setUsers] = useState<InstitutionManagedUser[]>([]);
+    const [roles, setRoles] = useState<InstitutionRole[]>([]);
+    const [roleSelections, setRoleSelections] = useState<Record<number, string>>({});
+    const [resettingUser, setResettingUser] = useState<number | null>(null);
+    const [message, setMessage] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [loading, setLoading] = useState(true);
+
+    async function load() {
+        setLoading(true);
+        try {
+            const [usersResponse, rolesResponse] = await Promise.all([
+                api.get<{ data: InstitutionManagedUser[] }>('/api/institution/users'),
+                api.get<{ data: InstitutionRole[] }>('/api/institution/roles'),
+            ]);
+            setUsers(usersResponse.data.data);
+            setRoles(rolesResponse.data.data);
+            setRoleSelections(Object.fromEntries(usersResponse.data.data.map((user) => [user.id, user.role ?? ''])));
+            setError(null);
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to load institution users and roles.'));
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    useEffect(() => {
+        load();
+    }, []);
+
+    async function addUser(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const payload = Object.fromEntries(new FormData(form).entries());
+
+        try {
+            await api.post('/api/institution/users', payload);
+            form.reset();
+            setMessage('User created.');
+            setError(null);
+            await load();
+        } catch (reason: unknown) {
+            setMessage(null);
+            setError(getErrorMessage(reason, 'Unable to create the user.'));
+        }
+    }
+
+    async function saveRole(user: InstitutionManagedUser) {
+        const role = roleSelections[user.id];
+        if (!role || role === user.role) {
+            return;
+        }
+
+        try {
+            await api.patch(`/api/institution/users/${user.id}`, {
+                name: user.name,
+                email: user.email,
+                username: user.username,
+                phone: user.phone,
+                role,
+            });
+            setMessage(`Role updated for ${user.name}.`);
+            setError(null);
+            await load();
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to update the user role.'));
+        }
+    }
+
+    async function toggleStatus(user: InstitutionManagedUser) {
+        if (!window.confirm(`${user.is_active ? 'Deactivate' : 'Activate'} ${user.name}?`)) {
+            return;
+        }
+
+        try {
+            await api.patch(`/api/institution/users/${user.id}/status`, { is_active: !user.is_active });
+            setMessage(`Account ${user.is_active ? 'deactivated' : 'activated'}.`);
+            setError(null);
+            await load();
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to update the account status.'));
+        }
+    }
+
+    async function resetPassword(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (resettingUser === null) {
+            return;
+        }
+        const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
+
+        try {
+            await api.post(`/api/institution/users/${resettingUser}/password`, payload);
+            setMessage('Password reset.');
+            setError(null);
+            setResettingUser(null);
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to reset the password.'));
+        }
+    }
+
+    return (
+        <div className="space-y-4">
+            <PageTitle title="User management" detail="Create institution accounts, assign roles, and manage account access." />
+            {message && <p role="status" className="text-sm text-emerald-700">{message}</p>}
+            {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+            {canManageUsers && <Panel>
+                <h2 className="mb-3 font-semibold">Add user</h2>
+                <form onSubmit={addUser} className="grid gap-3 md:grid-cols-3">
+                    <input name="name" required placeholder="Full name" className={inputClass} />
+                    <input name="email" type="email" required placeholder="Email" className={inputClass} />
+                    <input name="phone" placeholder="Phone" className={inputClass} />
+                    <input name="password" type="password" required minLength={8} placeholder="Temporary password" className={inputClass} />
+                    <select name="role" required defaultValue="accountant" disabled={loading} className={inputClass}>
+                        {roles.filter((role) => role.name !== 'institution-owner').map((role) => <option key={role.id} value={role.name}>{formatStatus(role.name)}</option>)}
+                    </select>
+                    <button disabled={loading} className="h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-60">Create user</button>
+                </form>
+            </Panel>}
+            <Panel>
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                        <thead className="text-slate-500">
+                            <tr>{['Name', 'Email', 'Username', 'Role', 'Status', 'Actions'].map((heading) => <th key={heading} className="px-3 py-2 font-medium">{heading}</th>)}</tr>
+                        </thead>
+                        <tbody>
+                            {loading && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-500">Loading user accounts…</td></tr>}
+                            {!loading && users.map((user) => (
+                                <tr key={user.id} className="border-t border-slate-100">
+                                    <td className="px-3 py-3 font-medium">{user.name}</td>
+                                    <td className="px-3 py-3">{user.email}</td>
+                                    <td className="px-3 py-3">{user.username ?? '—'}</td>
+                                    <td className="px-3 py-3">
+                                        {!canManageUsers || user.role === 'institution-owner' ? formatStatus(user.role ?? 'Unassigned') : (
+                                            <div className="flex gap-2">
+                                                <select value={roleSelections[user.id] ?? ''} onChange={(event) => setRoleSelections({ ...roleSelections, [user.id]: event.target.value })} className="h-9 rounded-lg border border-slate-200 px-2">
+                                                    {roles.filter((role) => role.name !== 'institution-owner').map((role) => <option key={role.id} value={role.name}>{formatStatus(role.name)}</option>)}
+                                                </select>
+                                                <button type="button" onClick={() => saveRole(user)} className="rounded-lg border border-slate-200 px-2 text-xs hover:bg-slate-50">Save</button>
+                                            </div>
+                                        )}
+                                    </td>
+                                    <td className="px-3 py-3">{user.is_active ? 'Active' : 'Inactive'}</td>
+                                    <td className="px-3 py-3">
+                                        <div className="flex flex-wrap gap-2">
+                                            {canManageUsers && user.role !== 'institution-owner' && <>
+                                                <button type="button" onClick={() => toggleStatus(user)} className="rounded-lg border border-slate-200 px-2 py-1 text-xs hover:bg-slate-50">{user.is_active ? 'Deactivate' : 'Activate'}</button>
+                                                <button type="button" onClick={() => setResettingUser(user.id)} className="rounded-lg border border-slate-200 px-2 py-1 text-xs hover:bg-slate-50">Reset password</button>
+                                            </>}
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                            {!loading && users.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-500">No user accounts found.</td></tr>}
+                        </tbody>
+                    </table>
+                </div>
+            </Panel>
+            {roles.length > 0 && <Panel>
+                <h2 className="mb-3 font-semibold">Role permissions</h2>
+                <div className="grid gap-3 md:grid-cols-2">
+                    {roles.map((role) => (
+                        <details key={role.id} className="rounded-xl border border-slate-200 p-3">
+                            <summary className="cursor-pointer text-sm font-medium">{formatStatus(role.name)}</summary>
+                            <p className="mt-2 text-xs leading-5 text-slate-600">{role.permissions.map((permission) => permission.name).join(' · ') || 'No permissions assigned.'}</p>
+                        </details>
+                    ))}
+                </div>
+            </Panel>}
+            {canManageUsers && resettingUser !== null && <Panel>
+                <h2 className="mb-3 font-semibold">Reset password</h2>
+                <form onSubmit={resetPassword} className="grid max-w-lg gap-3 sm:grid-cols-2">
+                    <input name="password" type="password" required minLength={8} placeholder="New password" className={inputClass} />
+                    <input name="password_confirmation" type="password" required minLength={8} placeholder="Confirm password" className={inputClass} />
+                    <div className="flex gap-2">
+                        <button className="h-10 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">Reset password</button>
+                        <button type="button" onClick={() => setResettingUser(null)} className="h-10 rounded-xl border border-slate-200 px-4 text-sm">Cancel</button>
+                    </div>
+                </form>
+            </Panel>}
+        </div>
     );
 }
 

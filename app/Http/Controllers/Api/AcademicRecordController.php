@@ -322,9 +322,15 @@ class AcademicRecordController extends Controller
         return response()->json(['data' => FeeStructure::query()->create($validated)], 201);
     }
 
-    public function examinations(): JsonResponse
+    public function examinations(Request $request): JsonResponse
     {
-        return response()->json(['data' => Examination::query()->with('schoolClass:id,name')->latest()->get()]);
+        $examinations = Examination::query()
+            ->with('schoolClass:id,name')
+            ->when($request->filled('exam_type'), fn ($query) => $query->where('exam_type', $request->string('exam_type')->toString()))
+            ->latest()
+            ->get();
+
+        return response()->json(['data' => $examinations]);
     }
 
     public function storeExamination(Request $request): JsonResponse
@@ -362,7 +368,7 @@ class AcademicRecordController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'code' => ['nullable', 'string', 'max:30'],
-            'exam_type' => ['required', Rule::in(['terminal', 'midterm', 'final', 'practical', 'unit_test', 'board'])],
+            'exam_type' => ['required', 'string', 'max:80'],
             'school_class_id' => ['required', 'integer'],
             'academic_session_id' => ['nullable', 'integer'],
             'description' => ['nullable', 'string'],
@@ -377,6 +383,68 @@ class AcademicRecordController extends Controller
     {
         $exam = Examination::query()->findOrFail($examination);
         abort_if($exam->published_at !== null && ! $request->user()?->can('marks.publish'), 403);
+
+        if ($request->has('marks')) {
+            $validated = $request->validate([
+                'subject_id' => ['required', 'integer'],
+                'marks' => ['required', 'array', 'min:1'],
+                'marks.*.student_id' => ['required', 'integer', 'distinct'],
+                'marks.*.theory_marks' => ['required', 'integer', 'min:0'],
+                'marks.*.practical_marks' => ['nullable', 'integer', 'min:0'],
+            ]);
+
+            $assignment = ClassSubject::query()
+                ->where('school_class_id', $exam->school_class_id)
+                ->where('subject_id', $validated['subject_id'])
+                ->firstOrFail();
+
+            $savedMarks = DB::transaction(function () use ($request, $exam, $validated, $assignment, $calculator): array {
+                $saved = [];
+
+                foreach ($validated['marks'] as $entry) {
+                    $student = Student::query()
+                        ->where('school_class_id', $exam->school_class_id)
+                        ->findOrFail($entry['student_id']);
+                    $practicalMarks = (int) ($entry['practical_marks'] ?? 0);
+
+                    if ($entry['theory_marks'] > $assignment->full_marks || $practicalMarks > $assignment->practical_full_marks) {
+                        throw ValidationException::withMessages([
+                            'marks' => 'Marks cannot exceed the configured full marks.',
+                        ]);
+                    }
+
+                    $mark = Mark::query()->updateOrCreate(
+                        [
+                            'examination_id' => $exam->getKey(),
+                            'student_id' => $student->getKey(),
+                            'subject_id' => $validated['subject_id'],
+                        ],
+                        [
+                            'theory_marks' => $entry['theory_marks'],
+                            'practical_marks' => $practicalMarks,
+                            'workflow_status' => 'draft',
+                            'entered_by' => $request->user()?->getKey(),
+                        ],
+                    );
+
+                    $saved[] = [
+                        'mark' => $mark->load('subject'),
+                        'result' => $calculator->score([
+                            'theory_marks' => $mark->theory_marks,
+                            'practical_marks' => $mark->practical_marks,
+                            'full_marks' => $assignment->full_marks,
+                            'pass_marks' => $assignment->pass_marks,
+                            'practical_full_marks' => $assignment->practical_full_marks,
+                            'practical_pass_marks' => $assignment->practical_pass_marks,
+                        ]),
+                    ];
+                }
+
+                return $saved;
+            });
+
+            return response()->json(['data' => ['marks' => $savedMarks]]);
+        }
 
         $validated = $request->validate([
             'student_id' => ['required', 'integer'],
@@ -426,17 +494,22 @@ class AcademicRecordController extends Controller
         return response()->json(['data' => ['mark' => $mark->load('subject'), 'result' => $score]]);
     }
 
-    public function results(int $examination, MarkCalculator $calculator): JsonResponse
+    public function results(Request $request, int $examination, MarkCalculator $calculator): JsonResponse
     {
         $exam = Examination::query()->with('schoolClass')->findOrFail($examination);
         $assignments = ClassSubject::query()->where('school_class_id', $exam->school_class_id)->get()->keyBy('subject_id');
-        $marks = Mark::query()->with(['student', 'subject'])->where('examination_id', $exam->getKey())->get();
+        $marks = Mark::query()
+            ->with(['student', 'subject'])
+            ->where('examination_id', $exam->getKey())
+            ->when(! $request->user()?->can('marks.enter'), fn ($query) => $query->where('workflow_status', 'published'))
+            ->get();
 
         $rows = $marks->groupBy('student_id')->map(function ($studentMarks) use ($calculator, $assignments) {
             $scored = $studentMarks->map(function (Mark $mark) use ($calculator, $assignments) {
                 $assignment = $assignments->get($mark->subject_id);
 
                 return [
+                    'subject_id' => $mark->subject_id,
                     'subject' => $mark->subject?->name,
                     'theory_marks' => $mark->theory_marks,
                     'practical_marks' => $mark->practical_marks,
@@ -452,11 +525,25 @@ class AcademicRecordController extends Controller
             })->values();
             $student = $studentMarks->first()?->student;
 
+            $total = $scored->sum(fn (array $row): int => (int) ($row['result']['total'] ?? 0));
+            $maximum = $scored->sum(fn (array $row): int => (int) ($row['result']['maximum'] ?? 0));
+            $aggregate = $calculator->score([
+                'theory_marks' => $total,
+                'practical_marks' => 0,
+                'full_marks' => $maximum,
+                'pass_marks' => 0,
+                'practical_full_marks' => 0,
+                'practical_pass_marks' => 0,
+            ]);
+
             return [
                 'student' => $student === null ? null : $student->only(['id', 'first_name', 'last_name', 'admission_number', 'roll_number']),
                 'subjects' => $scored,
-                'total' => $scored->sum(fn (array $row): int => (int) ($row['result']['total'] ?? 0)),
-                'maximum' => $scored->sum(fn (array $row): int => (int) ($row['result']['maximum'] ?? 0)),
+                'total' => $total,
+                'maximum' => $maximum,
+                'percentage' => $aggregate['percentage'],
+                'grade' => $aggregate['grade'],
+                'passed' => $aggregate['passed'],
             ];
         })->values();
 
@@ -673,10 +760,20 @@ class AcademicRecordController extends Controller
             'practical_marks' => ['nullable', 'integer', 'min:0'],
             'room' => ['nullable', 'string', 'max:100'],
         ]);
-        SchoolClass::query()->findOrFail($validated['school_class_id']);
+        $schoolClass = SchoolClass::query()->findOrFail($validated['school_class_id']);
+        if ($schoolClass->getKey() !== $exam->school_class_id) {
+            throw ValidationException::withMessages([
+                'school_class_id' => 'The schedule class must match the examination class.',
+            ]);
+        }
         Subject::query()->findOrFail($validated['subject_id']);
         if (! empty($validated['section_id'])) {
-            Section::query()->findOrFail($validated['section_id']);
+            $section = Section::query()->findOrFail($validated['section_id']);
+            if ($section->school_class_id !== $schoolClass->getKey()) {
+                throw ValidationException::withMessages([
+                    'section_id' => 'The section must belong to the selected class.',
+                ]);
+            }
         }
         $validated['examination_id'] = $exam->getKey();
         $row = ExaminationSubject::query()->updateOrCreate(

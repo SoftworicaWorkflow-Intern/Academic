@@ -6,8 +6,10 @@ import { Link, useLocation } from 'react-router-dom';
 export interface NavItem {
     label: string;
     to: string;
+    icon?: LucideIcon;
     permission?: string | null;
     any?: string[];
+    children?: NavItem[];
 }
 
 export interface NavGroup {
@@ -26,36 +28,43 @@ export function AppSidebar({
     onNavigate: () => void;
 }) {
     const location = useLocation();
-    const paths = groups.flatMap((group) => group.items.map((item) => item.to));
+    const paths = groups.flatMap((group) => group.items.flatMap((item) => [item.to, ...(item.children ?? []).map((child) => child.to)]));
     const [openGroups, setOpenGroups] = useState<string[]>([]);
+    const [openItems, setOpenItems] = useState<string[]>([]);
 
     useEffect(() => {
-        const active = groups.filter((group) => group.items.some((item) => isActive(location.pathname, item.to, paths))).map((group) => group.label);
-        setOpenGroups(active);
-    }, [location.pathname]);
+        const currentPath = location.pathname + location.search;
+        const active = groups.filter((group) => group.items.some((item) => isActive(currentPath, item.to, paths) || item.children?.some((child) => isActive(currentPath, child.to, paths)))).map((group) => group.label);
+        const activeItems = groups.flatMap((group) => group.items.filter((item) => item.children?.some((child) => isActive(currentPath, child.to, paths))).map((item) => item.to));
+        setOpenGroups((current) => current.length === active.length && current.every((label, index) => label === active[index]) ? current : active);
+        setOpenItems((current) => current.length === activeItems.length && current.every((to, index) => to === activeItems[index]) ? current : activeItems);
+    }, [location.pathname, location.search, groups]);
 
     return (
         <nav className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-6" aria-label="Sidebar">
             {groups.map((group) => {
                 const Icon = group.icon;
                 const expanded = openGroups.includes(group.label);
-                const groupActive = group.items.some((item) => isActive(location.pathname, item.to, paths));
+                const currentPath = location.pathname + location.search;
+                const groupActive = group.items.some((item) => isActive(currentPath, item.to, paths) || item.children?.some((child) => isActive(currentPath, child.to, paths)));
 
                 if (group.items.length === 1) {
                     const item = group.items[0];
-                    const active = isActive(location.pathname, item.to, paths);
+                    const active = isActive(currentPath, item.to, paths);
 
                     return (
-                        <Link
-                            key={group.label}
-                            to={item.to}
-                            title={collapsed ? item.label : undefined}
-                            onClick={onNavigate}
-                            className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium ${active ? 'bg-blue-50 text-blue-800' : 'text-slate-700 hover:bg-slate-100'}`}
-                        >
-                            <Icon className="size-4 shrink-0" />
-                            {!collapsed && item.label}
-                        </Link>
+                        <section key={group.label}>
+                            <Link
+                                to={item.to}
+                                title={collapsed ? item.label : undefined}
+                                aria-current={active ? 'page' : undefined}
+                                onClick={onNavigate}
+                                className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${active ? 'bg-blue-50 text-blue-800' : 'text-slate-700 hover:bg-slate-100'}`}
+                            >
+                                <Icon className="size-4 shrink-0" />
+                                {!collapsed && item.label}
+                            </Link>
+                        </section>
                     );
                 }
 
@@ -65,8 +74,8 @@ export function AppSidebar({
                             type="button"
                             aria-expanded={expanded}
                             title={collapsed ? group.label : undefined}
-                            onClick={() => setOpenGroups((current) => current.includes(group.label) ? [] : [group.label])}
-                            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium ${groupActive ? 'text-blue-800' : 'text-slate-700 hover:bg-slate-100'}`}
+                            onClick={() => setOpenGroups((current) => current.includes(group.label) ? current.filter((label) => label !== group.label) : [...current, group.label])}
+                            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors ${groupActive ? 'bg-blue-50/70 text-blue-800' : 'text-slate-700 hover:bg-slate-100'}`}
                         >
                             <Icon className="size-4 shrink-0" />
                             {!collapsed && <span className="truncate">{group.label}</span>}
@@ -83,17 +92,40 @@ export function AppSidebar({
                                 >
                                     <div className="mt-1 space-y-0.5 pl-4">
                                         {group.items.map((item) => {
-                                            const active = isActive(location.pathname, item.to, paths);
+                                            const active = isActive(currentPath, item.to, paths);
+
+                                            if (!item.children?.length) {
+                                                return (
+                                                    <Link key={item.to} to={item.to} onClick={onNavigate} aria-current={active ? 'page' : undefined} className={`block rounded-lg px-3 py-2 text-sm transition-colors ${active ? 'bg-blue-50 font-medium text-blue-800' : 'text-slate-600 hover:bg-slate-100'}`}>
+                                                        {item.label}
+                                                    </Link>
+                                                );
+                                            }
+
+                                            const itemExpanded = openItems.includes(item.to);
 
                                             return (
-                                                <Link
-                                                    key={item.to}
-                                                    to={item.to}
-                                                    onClick={onNavigate}
-                                                    className={`block rounded-lg px-3 py-2 text-sm ${active ? 'bg-blue-50 font-medium text-blue-800' : 'text-slate-600 hover:bg-slate-100'}`}
-                                                >
-                                                    {item.label}
-                                                </Link>
+                                                <div key={item.to}>
+                                                    <div className="flex items-center rounded-lg">
+                                                        <Link to={item.to} onClick={onNavigate} aria-current={active ? 'page' : undefined} className={`min-w-0 flex-1 truncate px-3 py-2 text-sm transition-colors ${active ? 'font-medium text-blue-800' : 'text-slate-600 hover:text-slate-900'}`}>
+                                                            {item.label}
+                                                        </Link>
+                                                        <button type="button" aria-label={`Toggle ${item.label}`} aria-expanded={itemExpanded} onClick={() => setOpenItems((current) => current.includes(item.to) ? current.filter((to) => to !== item.to) : [...current, item.to])} className="rounded-md p-1 text-slate-400 hover:bg-slate-100">
+                                                            <ChevronDown className={`size-4 transition-transform ${itemExpanded ? 'rotate-180' : ''}`} />
+                                                        </button>
+                                                    </div>
+                                                    <AnimatePresence initial={false}>
+                                                        {itemExpanded && (
+                                                            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.16 }} className="overflow-hidden pl-3">
+                                                                {item.children.map((child) => (
+                                                                    <Link key={child.to} to={child.to} title={child.label} onClick={onNavigate} aria-current={isActive(currentPath, child.to, paths) ? 'page' : undefined} className={`block rounded-lg px-3 py-1.5 text-xs transition-colors ${isActive(currentPath, child.to, paths) ? 'bg-blue-50 font-medium text-blue-800' : 'text-slate-500 hover:bg-slate-100'}`}>
+                                                                        {child.label}
+                                                                    </Link>
+                                                                ))}
+                                                            </motion.div>
+                                                        )}
+                                                    </AnimatePresence>
+                                                </div>
                                             );
                                         })}
                                     </div>
@@ -103,9 +135,16 @@ export function AppSidebar({
                         {collapsed && (
                             <div className="mt-1 space-y-1">
                                 {group.items.map((item) => (
-                                    <Link key={item.to} to={item.to} title={item.label} onClick={onNavigate} className={`block rounded-lg px-3 py-2 text-center text-xs ${isActive(location.pathname, item.to, paths) ? 'bg-blue-50 text-blue-800' : 'text-slate-500 hover:bg-slate-100'}`}>
-                                        {item.label.slice(0, 1)}
-                                    </Link>
+                                    <div key={item.to} className="space-y-1">
+                                        <Link to={item.to} title={item.label} onClick={onNavigate} aria-label={item.label} aria-current={isActive(currentPath, item.to, paths) ? 'page' : undefined} className={`block rounded-lg px-3 py-2 text-center text-xs ${isActive(currentPath, item.to, paths) ? 'bg-blue-50 text-blue-800' : 'text-slate-500 hover:bg-slate-100'}`}>
+                                            {item.icon ? <item.icon className="mx-auto size-4" /> : item.label.slice(0, 1)}
+                                        </Link>
+                                        {(item.children ?? []).map((child) => (
+                                            <Link key={child.to} to={child.to} title={child.label} onClick={onNavigate} aria-label={child.label} aria-current={isActive(currentPath, child.to, paths) ? 'page' : undefined} className={`block rounded-lg px-3 py-1.5 text-center text-xs ${isActive(currentPath, child.to, paths) ? 'bg-blue-50 text-blue-800' : 'text-slate-400 hover:bg-slate-100'}`}>
+                                                {child.label.slice(0, 1)}
+                                            </Link>
+                                        ))}
+                                    </div>
                                 ))}
                             </div>
                         )}
@@ -116,34 +155,56 @@ export function AppSidebar({
     );
 }
 
-function isActive(pathname: string, to: string, all: string[]): boolean {
-    if (pathname === to) {
+function isActive(currentPath: string, to: string, all: string[]): boolean {
+    const [pathname, search = ''] = currentPath.split('?');
+    const [targetPath, targetSearch] = to.split('?');
+
+    if (targetSearch && pathname === targetPath) {
+        return new URLSearchParams(search).toString() === new URLSearchParams(targetSearch).toString();
+    }
+
+    if (pathname === targetPath) {
         return true;
     }
 
-    if (!pathname.startsWith(`${to}/`)) {
+    if (!pathname.startsWith(`${targetPath}/`)) {
         return false;
     }
 
-    return !all.some((other) => other !== to && other.startsWith(to) && (pathname === other || pathname.startsWith(`${other}/`)));
+    return !all.some((other) => {
+        const otherPath = other.split('?')[0];
+
+        return otherPath !== targetPath && otherPath.startsWith(targetPath) && (pathname === otherPath || pathname.startsWith(`${otherPath}/`));
+    });
 }
 
 export function visibleGroups(groups: NavGroup[], permissions: string[], roles: string[]): NavGroup[] {
+    const canSee = (item: NavItem): boolean => {
+        if (item.permission === 'institution-admin' && !roles.includes('institution-admin') && !roles.includes('institution-owner')) {
+            return false;
+        }
+
+        if (item.any?.length && !item.any.some((permission) => permissions.includes(permission))) {
+            return false;
+        }
+
+        if (item.permission && item.permission !== 'institution-admin' && !permissions.includes(item.permission)) {
+            return false;
+        }
+
+        return true;
+    };
+
     return groups
         .map((group) => ({
             ...group,
             items: group.items.filter((item) => {
-                if (item.permission === 'institution-admin') {
-                    return roles.includes('institution-admin');
-                }
-
-                if (item.any && item.any.length > 0) {
-                    return item.any.some((permission) => permissions.includes(permission));
-                }
-
-                return !item.permission || permissions.includes(item.permission);
-            }),
-        }))
+                return canSee(item) && (!item.children?.length || item.children.some(canSee));
+            }).map((item) => ({
+                ...item,
+                children: item.children?.filter(canSee),
+                })),
+            }))
         .filter((group) => group.items.length > 0);
 }
 

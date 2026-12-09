@@ -124,6 +124,12 @@ class RolePermissionCatalog
                 ['name' => 'notices.delete', 'label' => 'Delete'],
                 ['name' => 'notices.manage', 'label' => 'Manage'],
             ]],
+            ['name' => 'Reports', 'permissions' => [
+                ['name' => 'reports.view', 'label' => 'View reports'],
+            ]],
+            ['name' => 'Institution Settings', 'permissions' => [
+                ['name' => 'institution.settings.manage', 'label' => 'Manage school profile and logo'],
+            ]],
         ];
     }
 
