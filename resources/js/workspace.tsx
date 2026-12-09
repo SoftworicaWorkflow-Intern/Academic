@@ -44,6 +44,7 @@ import { AppSidebar, InstitutionSidebar, visibleGroups, visibleItems, type NavGr
 import { Link, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, getErrorMessage, getWorkspaceUser, type AuthUser, type PlatformDashboard } from './api';
 import { TopNavbar } from './top-navbar';
+import { SchoolBrandingPage } from './school-branding-page';
 export { StudentsPage } from './students-page';
 
 interface AuthApi {
@@ -112,9 +113,6 @@ const institutionNav: NavItem[] = [
             any: ['academics.manage', 'marks.manage'],
         })),
     },
-    { label: 'Class', to: '/classes', icon: Building2, permission: 'academics.manage' },
-    { label: 'Section', to: '/sections', icon: Layers3, permission: 'academics.manage' },
-    { label: 'Subject', to: '/subjects', icon: NotebookTabs, permission: 'academics.manage' },
     { label: 'Report', to: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
     {
         label: 'Settings',
@@ -288,7 +286,11 @@ function Shell({
             {open && <button className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden" aria-label="Close navigation" onClick={() => setOpen(false)} />}
             <aside className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-slate-200 bg-[#f7f8fa] transition-transform lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
                 <div className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white"><GraduationCap className="size-4" /></span>
+                    <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-blue-700 text-white">
+                        {audience === 'institution' && user?.institution?.logo_url
+                            ? <img src={user.institution.logo_url} alt={`${user.institution.name} logo`} className="size-full object-contain" />
+                            : <GraduationCap className="size-4" />}
+                    </span>
                     {!sidebarCollapsed && (
                         <div className="min-w-0">
                             <p className="text-sm font-semibold">Campus OS</p>
@@ -2876,28 +2878,38 @@ function TeacherAttendanceForm({ teachers, date, record, onClose, onSaved }: {
 }
 
 export function SettingsPage() {
-    const { user } = useWorkspaceAuth();
+    const { user, setUser } = useWorkspaceAuth();
     const [searchParams] = useSearchParams();
-    const activeTab = searchParams.get('tab') ?? 'profile';
+    const canManageProfile = user?.permissions.includes('institution.users.manage') ?? false;
+    const requestedTab = searchParams.get('tab');
+    const activeTab = requestedTab === 'logo'
+        ? 'logo'
+        : requestedTab === 'password'
+            ? 'password'
+            : canManageProfile ? 'profile' : 'password';
     const [profile, setProfile] = useState<Record<string, string>>({});
-    const [logoUrl, setLogoUrl] = useState<string | null>(null);
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const isInstitutionUser = Boolean(user?.institution);
 
     useEffect(() => {
-        if (!isInstitutionUser) {
+        if (!isInstitutionUser || !canManageProfile) {
             return;
         }
 
         api.get<{ data: Record<string, string | null> }>('/api/institution/profile')
             .then(({ data }) => {
-                const { logo_url, ...values } = data.data;
-                setProfile(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value ?? ''])));
-                setLogoUrl(logo_url ?? null);
+                const values = Object.fromEntries(Object.entries(data.data)
+                    .filter(([key]) => key !== 'logo_url')
+                    .map(([key, value]) => [key, value ?? '']));
+                setProfile(values);
             })
             .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load the school profile.')));
-    }, [isInstitutionUser]);
+    }, [isInstitutionUser, canManageProfile]);
+
+    if (isInstitutionUser && activeTab === 'logo' && user) {
+        return <SchoolBrandingPage user={user} setUser={setUser} />;
+    }
 
     async function saveProfile(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -2907,46 +2919,26 @@ export function SettingsPage() {
 
         try {
             const { data } = await api.patch<{ data: Record<string, string | null> }>('/api/institution/profile', values);
-            const { logo_url, ...updatedProfile } = data.data;
-            setProfile(Object.fromEntries(Object.entries(updatedProfile).map(([key, value]) => [key, value ?? ''])));
-            setLogoUrl(logo_url ?? null);
+            const updatedProfile = Object.fromEntries(Object.entries(data.data)
+                .filter(([key]) => key !== 'logo_url')
+                .map(([key, value]) => [key, value ?? '']));
+            setProfile(updatedProfile);
+            if (user?.institution && typeof data.data.name === 'string') {
+                setUser({ ...user, institution: { ...user.institution, name: data.data.name } });
+            }
             setMessage('School profile saved.');
         } catch (reason: unknown) {
             setError(getErrorMessage(reason, 'Unable to save the school profile.'));
         }
     }
 
-    async function saveLogo(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        setMessage(null);
-        setError(null);
-        const formData = new FormData(event.currentTarget);
-
-        try {
-            const { data } = await api.post<{ data: { logo_url: string } }>('/api/institution/logo', formData);
-            setLogoUrl(`${data.data.logo_url}?updated=${Date.now()}`);
-            setMessage('School logo updated.');
-        } catch (reason: unknown) {
-            setError(getErrorMessage(reason, 'Unable to upload the school logo.'));
-        }
-    }
-
     if (isInstitutionUser) {
         return (
             <div className="space-y-4">
-                <PageTitle title={activeTab === 'logo' ? 'School logo' : activeTab === 'password' ? 'Change password' : 'School profile'} detail="Manage institution details and account settings." />
+                <PageTitle title={activeTab === 'password' ? 'Change password' : 'School profile'} detail="Manage institution details and account settings." />
                 {message && <p role="status" className="text-sm text-emerald-700">{message}</p>}
                 {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
-                {activeTab === 'logo' ? (
-                    <Panel>
-                        {logoUrl && <img src={logoUrl} alt="Current school logo" className="mb-4 size-24 rounded-xl border border-slate-200 object-contain p-2" />}
-                        <form onSubmit={saveLogo} className="grid max-w-lg gap-3">
-                            <input name="logo" type="file" accept=".jpg,.jpeg,.png,.webp" required className={inputClass} />
-                            <p className="text-xs text-slate-500">JPG, PNG, or WebP; maximum 2 MB.</p>
-                            <button className="h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">Upload logo</button>
-                        </form>
-                    </Panel>
-                ) : activeTab === 'password' ? (
+                {activeTab === 'password' ? (
                     <PasswordForm />
                 ) : (
                     <Panel>
@@ -3027,86 +3019,7 @@ export function SettingsPage() {
     );
 }
 
-export function ReportsPage() {
-    const { user } = useWorkspaceAuth();
-    const availableReports = [
-        {
-            title: 'Student reports',
-            detail: 'Review student records, enrollment details, and class information.',
-            to: '/students',
-            permissions: ['students.view', 'students.manage'],
-            icon: GraduationCap,
-            tone: 'bg-blue-50 text-blue-700',
-        },
-        {
-            title: 'Teacher reports',
-            detail: 'Review teacher records and institution staff information.',
-            to: '/teachers',
-            permissions: ['teachers.view', 'teachers.manage'],
-            icon: UserRound,
-            tone: 'bg-violet-50 text-violet-700',
-        },
-        {
-            title: 'Marks reports',
-            detail: 'Review examination marks, grades, and published results.',
-            to: '/marks',
-            permissions: ['marks.view', 'marks.enter', 'marks.manage'],
-            icon: ClipboardList,
-            tone: 'bg-violet-50 text-violet-700',
-        },
-        {
-            title: 'Attendance reports',
-            detail: 'Review daily student attendance and attendance history.',
-            to: '/attendance/reports',
-            permissions: ['attendance.view', 'attendance.manage'],
-            icon: CalendarCheck,
-            tone: 'bg-cyan-50 text-cyan-700',
-        },
-        {
-            title: 'Financial reports',
-            detail: 'Review collections, outstanding balances, payment trends, and export financial data.',
-            to: '/financial-reports',
-            permissions: ['finance.view', 'finance.manage'],
-            icon: Receipt,
-            tone: 'bg-emerald-50 text-emerald-700',
-        },
-    ].filter((report) => user?.permissions.includes('reports.view')
-        && report.permissions.some((permission) => user.permissions.includes(permission)));
-
-    return (
-        <>
-            <PageTitle title="Reports" detail="Choose a report to review current institution records and performance." />
-            {availableReports.length > 0 ? (
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {availableReports.map((report) => {
-                        const Icon = report.icon;
-
-                        return (
-                            <Link
-                                key={report.to}
-                                to={report.to}
-                                className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-                            >
-                                <span className={`flex size-11 items-center justify-center rounded-xl ${report.tone}`}>
-                                    <Icon className="size-5" />
-                                </span>
-                                <h2 className="mt-4 font-semibold text-slate-900">{report.title}</h2>
-                                <p className="mt-2 min-h-12 text-sm leading-6 text-slate-500">{report.detail}</p>
-                                <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-700 group-hover:text-blue-800">
-                                    View report <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
-                                </span>
-                            </Link>
-                        );
-                    })}
-                </div>
-            ) : (
-                <Panel>
-                    <p className="text-sm text-slate-600">No reports are available for your account.</p>
-                </Panel>
-            )}
-        </>
-    );
-}
+export { ReportsPage } from './reports-page';
 
 interface InstitutionManagedUser {
     id: number;
@@ -3316,11 +3229,15 @@ function PasswordForm() {
 
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
+        const form = event.currentTarget;
+        const payload = Object.fromEntries(new FormData(form).entries());
+        setMessage(null);
+        setError(null);
         try {
             const { data } = await api.put<{ message: string }>('/api/password', payload);
             setMessage(data.message);
             setError(null);
+            form.reset();
         } catch (reason: unknown) {
             setError(getErrorMessage(reason, 'Unable to change the password.'));
         }

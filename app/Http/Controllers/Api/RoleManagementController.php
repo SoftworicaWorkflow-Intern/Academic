@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Institution;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ProvisionInstitutionRoles;
 use App\Services\RolePermissionCatalog;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -172,11 +173,11 @@ class RoleManagementController extends Controller
         });
     }
 
-    public function update(Request $request, int $role, RolePermissionCatalog $catalog): JsonResponse
+    public function update(Request $request, int $role, RolePermissionCatalog $catalog, ProvisionInstitutionRoles $provision): JsonResponse
     {
         $scope = $this->scopeData($request, true);
 
-        return $this->withTeam($scope['team_id'], function () use ($request, $role, $scope, $catalog): JsonResponse {
+        return $this->withTeam($scope['team_id'], function () use ($request, $role, $scope, $catalog, $provision): JsonResponse {
             $roleRecord = $this->findRole($role, $scope['team_id']);
             $validated = $this->validateRoleData($request, $scope, $catalog, $roleRecord);
             $this->ensureAccessPermission($scope['scope'], $validated['permissions']);
@@ -185,6 +186,19 @@ class RoleManagementController extends Controller
                 throw ValidationException::withMessages([
                     'name' => 'System role names cannot be changed.',
                 ]);
+            }
+
+            if ($roleRecord->is_system && $roleRecord->name === 'principal') {
+                $expectedPermissions = $provision->definitions()['principal']['permissions'];
+                $requestedPermissions = $validated['permissions'];
+                sort($expectedPermissions);
+                sort($requestedPermissions);
+
+                if ($requestedPermissions !== $expectedPermissions) {
+                    throw ValidationException::withMessages([
+                        'permissions' => 'The Principal role must retain its view-only access to teacher, student, marks, and attendance records.',
+                    ]);
+                }
             }
 
             if ($roleRecord->name === 'platform-super-admin') {

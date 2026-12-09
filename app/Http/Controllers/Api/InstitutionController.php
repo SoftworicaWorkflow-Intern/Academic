@@ -416,7 +416,7 @@ class InstitutionController extends Controller
                 'ward',
                 'address',
                 'currency',
-            ]) + ['logo_url' => $institution->logo_path ? url('/api/institution/logo') : null],
+            ]) + ['logo_url' => $this->institutionLogoUrl($institution)],
         ]);
     }
 
@@ -462,7 +462,30 @@ class InstitutionController extends Controller
         $institution->update(['logo_path' => $this->storeLogo($institution, $validated['logo'])]);
 
         return response()->json([
-            'data' => ['logo_url' => url('/api/institution/logo')],
+            'data' => $this->logoMetadataForInstitution($institution),
+        ]);
+    }
+
+    public function institutionLogoMetadata(InstitutionContext $institutionContext): JsonResponse
+    {
+        return response()->json([
+            'data' => $this->logoMetadataForInstitution($institutionContext->current()),
+        ]);
+    }
+
+    public function removeInstitutionLogo(InstitutionContext $institutionContext): JsonResponse
+    {
+        $institution = $institutionContext->current();
+        $path = $institution->logo_path;
+
+        if ($path !== null && Storage::disk('local')->exists($path) && ! Storage::disk('local')->delete($path)) {
+            throw new \RuntimeException('Unable to remove the school logo from storage.');
+        }
+
+        $institution->update(['logo_path' => null]);
+
+        return response()->json([
+            'data' => $this->logoMetadataForInstitution($institution),
         ]);
     }
 
@@ -472,6 +495,37 @@ class InstitutionController extends Controller
         abort_unless($institution->logo_path && Storage::disk('local')->exists($institution->logo_path), 404);
 
         return Storage::disk('local')->response($institution->logo_path);
+    }
+
+    /**
+     * @return array{logo_url: string|null, file_size_bytes: int|null, last_updated: string|null}
+     */
+    private function logoMetadataForInstitution(Institution $institution): array
+    {
+        $path = $institution->logo_path;
+
+        if ($path === null || ! Storage::disk('local')->exists($path)) {
+            return [
+                'logo_url' => null,
+                'file_size_bytes' => null,
+                'last_updated' => null,
+            ];
+        }
+
+        $disk = Storage::disk('local');
+
+        return [
+            'logo_url' => $this->institutionLogoUrl($institution),
+            'file_size_bytes' => $disk->size($path),
+            'last_updated' => now()->setTimestamp($disk->lastModified($path))->toIso8601String(),
+        ];
+    }
+
+    private function institutionLogoUrl(Institution $institution): ?string
+    {
+        return $institution->logo_path
+            ? url('/api/institution/logo').'?v='.$institution->updated_at?->timestamp
+            : null;
     }
 
     public function logo(Institution $institution): mixed

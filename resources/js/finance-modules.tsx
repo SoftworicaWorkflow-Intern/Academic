@@ -1184,10 +1184,10 @@ export function FinancialReportsPage() {
     const methodData = report?.payment_methods.map((item) => ({ name: item.method.replaceAll('_', ' '), amount: Number(item.amount) })) ?? [];
 
     return (
-        <section className="space-y-5 print:hidden">
-            <PageHeading title="Financial reports" detail="Review collections, outstanding balances and payment trends using live invoice and payment records." action={<div className="flex gap-2"><button type="button" onClick={() => window.print()} className={softButtonClass}><Printer className="size-4" /> Print / PDF</button><button type="button" onClick={() => exportCsv('payments')} className={buttonClass}><Download className="size-4" /> Export CSV</button></div>} />
+        <section className="space-y-5">
+            <PageHeading title="Financial reports" detail="Review collections, outstanding balances and payment trends using live invoice and payment records." action={<div className="flex gap-2 print:hidden"><button type="button" onClick={() => window.print()} className={softButtonClass}><Printer className="size-4" /> Print / PDF</button><button type="button" onClick={() => exportCsv('payments')} className={buttonClass}><Download className="size-4" /> Export CSV</button></div>} />
             {error && <Notice tone="error">{error}</Notice>}
-            <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-2 lg:grid-cols-5 sm:p-4">
+            <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-2 lg:grid-cols-5 sm:p-4 print:hidden">
                 <select aria-label="Report period" value={period} onChange={(event) => setPeriod(event.target.value as 'day' | 'month' | 'year')} className={fieldClass}><option value="day">Daily</option><option value="month">Monthly</option><option value="year">Yearly</option></select>
                 <input aria-label="Report start date" value={from} onChange={(event) => setFrom(event.target.value)} type="date" className={fieldClass} />
                 <input aria-label="Report end date" value={to} onChange={(event) => setTo(event.target.value)} type="date" className={fieldClass} />
@@ -1205,7 +1205,7 @@ export function FinancialReportsPage() {
                 </div>
                 <div className="grid gap-5 xl:grid-cols-[1.4fr_0.9fr]">
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <div className="mb-4 flex items-center justify-between"><div><h2 className="font-semibold text-slate-900">Collection trend</h2><p className="text-xs text-slate-500">Posted payments grouped by {period}</p></div><button type="button" onClick={() => setReload((value) => value + 1)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Refresh reports"><RefreshCw className="size-4" /></button></div>
+                        <div className="mb-4 flex items-center justify-between"><div><h2 className="font-semibold text-slate-900">Collection trend</h2><p className="text-xs text-slate-500">Posted payments grouped by {period}</p></div><button type="button" onClick={() => setReload((value) => value + 1)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 print:hidden" aria-label="Refresh reports"><RefreshCw className="size-4" /></button></div>
                         {chartData.length ? <div className="h-72"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}><defs><linearGradient id="collectionFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#2563eb" stopOpacity={0.28} /><stop offset="100%" stopColor="#2563eb" stopOpacity={0.02} /></linearGradient></defs><CartesianGrid stroke="#e2e8f0" strokeDasharray="4 4" vertical={false} /><XAxis dataKey="period" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} /><YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} /><Tooltip formatter={(value) => money(Number(value), report.currency)} /><Area type="monotone" dataKey="amount" name="Collected" stroke="#2563eb" strokeWidth={3} fill="url(#collectionFill)" /></AreaChart></ResponsiveContainer></div> : <EmptyState title="No collections in this period" detail="Posted fee payments will appear in the trend chart." />}
                     </div>
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -1220,7 +1220,7 @@ export function FinancialReportsPage() {
                     <ReportList title="Class-wise collections" rows={report.class_collections.map((item) => ({ label: item.name, amount: item.amount }))} currency={report.currency} />
                     <ReportList title="Student-wise collections" rows={report.student_collections.map((item) => ({ label: `${item.name} · ${item.admission_number}`, amount: item.amount }))} currency={report.currency} />
                 </div>
-                <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between print:hidden">
                     <div><p className="font-semibold text-slate-900">Download detailed data</p><p className="text-sm text-slate-500">CSV files open in spreadsheet apps such as Excel and contain the selected filters.</p></div>
                     <div className="flex flex-wrap gap-2"><button type="button" onClick={() => exportCsv('payments')} className={softButtonClass}><Download className="size-4" /> Collections CSV</button><button type="button" onClick={() => exportCsv('outstanding')} className={softButtonClass}><Download className="size-4" /> Outstanding CSV</button></div>
                 </div>

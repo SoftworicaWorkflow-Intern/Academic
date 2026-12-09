@@ -13,6 +13,7 @@ export interface AuthUser {
         name: string;
         institution_code: string;
         type: string;
+        logo_url: string | null;
     } | null;
 }
 

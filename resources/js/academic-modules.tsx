@@ -297,7 +297,6 @@ export function ExaminationsPage() {
     </Card>
     <Modal open={open} title={editing?"Edit Examination":"Add Examination"} onClose={()=>setOpen(false)}><div className="grid gap-3 md:grid-cols-2">
       <Field label="Exam Name"><Input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} /></Field>
-      <Field label="Code"><Input value={form.code} onChange={e=>setForm({...form,code:e.target.value})} /></Field>
       <Field label="Terminal / exam type"><Input required maxLength={80} placeholder="e.g. First Terminal" value={form.exam_type} onChange={e=>setForm({...form,exam_type:e.target.value})} /></Field>
       <Field label="Class"><Select value={form.school_class_id} onChange={e=>setForm({...form,school_class_id:e.target.value})}><option value="">Select</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
       <Field label="Session"><Select value={form.academic_session_id} onChange={e=>setForm({...form,academic_session_id:e.target.value})}><option value="">Select</option>{sessions.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
@@ -366,7 +365,10 @@ export function MarksResultsPage() {
           <Field label="Sort by"><Select value={sortBy} onChange={e=>setSortBy(e.target.value as "name"|"roll")}><option value="roll">Roll number</option><option value="name">Name</option></Select></Field>
           <div className="text-sm text-slate-500 sm:self-end sm:pb-2">{selectedAssignment?`Full marks ${selectedAssignment.full_marks} · Pass marks ${selectedAssignment.pass_marks}`:"Select a class and subject to see mark limits."}</div>
         </div>
-        <Btn type="button" tone="ghost" onClick={exportResults}>Export CSV</Btn>
+          <div className="flex gap-2">
+            <Btn type="button" tone="ghost" onClick={()=>window.print()}>Print / PDF</Btn>
+            <Btn type="button" tone="ghost" onClick={exportResults}>Export CSV</Btn>
+          </div>
       </div>
       <Table cols={["Roll","Student","Theory","Practical","Obtained","%","Grade","Status"]} rows={pageRows.map(({row,index}:any)=>{const student=students.find((item:any)=>Number(item.id)===Number(row.student_id));const score=scoreRow(row);return [student?.roll_number||"-",`${student?.first_name||""} ${student?.last_name||""}`.trim(),canEnterMarks?<Input aria-label={`Theory marks for ${student?.first_name||"student"}`} type="number" min={0} max={selectedAssignment?.full_marks} value={row.theory_marks} onChange={e=>setRows((current:any[])=>current.map((item:any,i:number)=>i===index?{...item,theory_marks:e.target.value}:item))}/>:row.theory_marks||"-",canEnterMarks?<Input aria-label={`Practical marks for ${student?.first_name||"student"}`} type="number" min={0} max={selectedAssignment?.practical_full_marks||0} value={row.practical_marks} onChange={e=>setRows((current:any[])=>current.map((item:any,i:number)=>i===index?{...item,practical_marks:e.target.value}:item))}/>:row.practical_marks||"-",`${score.total}/${score.maximum}`,`${score.percentage}%`,score.grade,<span className={score.passed?"text-emerald-700":"text-rose-700"}>{score.passed?"Pass":"Fail"}</span>];})}/>
       <div className="mt-3 flex items-center justify-between text-sm text-slate-600"><span>{filteredRows.length} students</span><div className="flex items-center gap-2"><Btn tone="ghost" disabled={page<=1} onClick={()=>setPage(page-1)}>Previous</Btn><span>Page {page} of {pageCount}</span><Btn tone="ghost" disabled={page>=pageCount} onClick={()=>setPage(page+1)}>Next</Btn></div></div>

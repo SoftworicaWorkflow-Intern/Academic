@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\ProvisionInstitutionRoles;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
@@ -390,6 +391,78 @@ class RoleManagementTest extends TestCase
         $this->assertDatabaseHas('role_has_permissions', [
             'role_id' => $superAdminRole->id,
             'permission_id' => Permission::query()->where('name', 'platform.roles.delete')->value('id'),
+        ]);
+    }
+
+    public function test_principal_system_role_cannot_be_granted_permissions_outside_its_view_only_scope(): void
+    {
+        $this->signInAsPlatformManager();
+        $institution = $this->createInstitution('Principal Role Scope');
+        app(ProvisionInstitutionRoles::class)->handle($institution);
+        $role = Role::withoutGlobalScope('active')
+            ->where('institution_id', $institution->id)
+            ->where('name', 'principal')
+            ->firstOrFail();
+        $permissions = app(ProvisionInstitutionRoles::class)->definitions()['principal']['permissions'];
+
+        $this->putJson('/api/admin/roles/'.$role->id.'?scope=institution&institution_id='.$institution->id, [
+            'name' => $role->name,
+            'description' => $role->description,
+            'is_active' => true,
+            'permissions' => [...$permissions, 'finance.view'],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['permissions']);
+
+        $this->putJson('/api/admin/roles/'.$role->id.'?scope=institution&institution_id='.$institution->id, [
+            'name' => $role->name,
+            'description' => $role->description,
+            'is_active' => true,
+            'permissions' => $permissions,
+        ])->assertOk();
+    }
+
+    public function test_existing_default_roles_receive_only_their_allowed_report_and_settings_access(): void
+    {
+        $institution = $this->createInstitution('Legacy Role Permissions');
+        app(ProvisionInstitutionRoles::class)->handle($institution);
+        $roleRecords = DB::table('roles')
+            ->where('institution_id', $institution->id)
+            ->whereIn('name', ['institution-admin', 'accountant', 'principal'])
+            ->get(['id', 'name'])
+            ->keyBy('name');
+        $permissionIds = Permission::query()
+            ->whereIn('name', ['reports.view', 'institution.settings.manage'])
+            ->pluck('id');
+        $roleIds = $roleRecords->pluck('id');
+
+        DB::table('role_has_permissions')
+            ->whereIn('role_id', $roleIds)
+            ->whereIn('permission_id', $permissionIds)
+            ->delete();
+
+        $migration = require database_path('migrations/2026_12_09_094842_create_and_assign_default_reports_settings_permissions.php');
+        $migration->up();
+        $principalMigration = require database_path('migrations/2026_12_09_115550_grant_reports_view_to_principal_roles.php');
+        $principalMigration->up();
+
+        foreach (['institution-admin', 'accountant'] as $roleName) {
+            foreach ($permissionIds as $permissionId) {
+                $this->assertDatabaseHas('role_has_permissions', [
+                    'role_id' => $roleRecords[$roleName]->id,
+                    'permission_id' => $permissionId,
+                ]);
+            }
+        }
+
+        $reportsPermissionId = Permission::query()->where('name', 'reports.view')->value('id');
+        $settingsPermissionId = Permission::query()->where('name', 'institution.settings.manage')->value('id');
+        $this->assertDatabaseHas('role_has_permissions', [
+            'role_id' => $roleRecords['principal']->id,
+            'permission_id' => $reportsPermissionId,
+        ]);
+        $this->assertDatabaseMissing('role_has_permissions', [
+            'role_id' => $roleRecords['principal']->id,
+            'permission_id' => $settingsPermissionId,
         ]);
     }
 

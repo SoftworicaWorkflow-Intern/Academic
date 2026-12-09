@@ -143,6 +143,78 @@ class InstitutionDocumentTest extends TestCase
             ->assertHeader('x-content-type-options', 'nosniff');
     }
 
+    public function test_accountant_can_upload_view_metadata_and_remove_the_institution_logo(): void
+    {
+        Storage::fake('local');
+        $institution = $this->createInstitution('Branding School', 'LOGO-01');
+        Sanctum::actingAs($this->createUser($institution, 'accountant'));
+
+        $uploadResponse = $this->postJson('/api/institution/logo', [
+            'logo' => $this->logoUpload(),
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.file_size_bytes', strlen($this->logoImageContent()));
+        $this->assertIsString($uploadResponse->json('data.last_updated'));
+        $this->assertIsString($uploadResponse->json('data.logo_url'));
+
+        $logoPath = $institution->fresh()->logo_path;
+        $this->assertNotNull($logoPath);
+        Storage::disk('local')->assertExists($logoPath);
+
+        $this->getJson('/api/institution/logo/metadata')
+            ->assertOk()
+            ->assertJsonPath('data.file_size_bytes', strlen($this->logoImageContent()));
+
+        $this->deleteJson('/api/institution/logo')
+            ->assertOk()
+            ->assertJsonPath('data.logo_url', null)
+            ->assertJsonPath('data.file_size_bytes', null)
+            ->assertJsonPath('data.last_updated', null);
+
+        $this->assertDatabaseHas('institutions', [
+            'id' => $institution->getKey(),
+            'logo_path' => null,
+        ]);
+        Storage::disk('local')->assertMissing($logoPath);
+    }
+
+    public function test_logo_settings_are_tenant_scoped_and_reject_invalid_uploads(): void
+    {
+        Storage::fake('local');
+        $logoOwner = $this->createInstitution('Logo Owner', 'LOGO-02');
+        Sanctum::actingAs($this->createUser($logoOwner, 'accountant'));
+        $this->postJson('/api/institution/logo', ['logo' => $this->logoUpload()])->assertOk();
+        $logoPath = $logoOwner->fresh()->logo_path;
+        $this->assertNotNull($logoPath);
+
+        $otherInstitution = $this->createInstitution('Other Logo School', 'LOGO-03');
+        Sanctum::actingAs($this->createUser($otherInstitution, 'accountant'));
+
+        $this->getJson('/api/institution/logo/metadata')
+            ->assertOk()
+            ->assertJsonPath('data.logo_url', null);
+        $this->deleteJson('/api/institution/logo')
+            ->assertOk()
+            ->assertJsonPath('data.logo_url', null);
+        $this->assertDatabaseHas('institutions', [
+            'id' => $logoOwner->getKey(),
+            'logo_path' => $logoPath,
+        ]);
+        Storage::disk('local')->assertExists($logoPath);
+
+        $this->postJson('/api/institution/logo', [
+            'logo' => UploadedFile::fake()->create('unsafe.exe', 10, 'application/octet-stream'),
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['logo']);
+        $this->postJson('/api/institution/logo', [
+            'logo' => UploadedFile::fake()->createWithContent(
+                'oversized.png',
+                $this->logoImageContent().str_repeat('x', 2 * 1024 * 1024),
+            ),
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['logo']);
+    }
+
     private function createInstitution(string $name, string $code): Institution
     {
         $institution = Institution::query()->create([
@@ -170,5 +242,18 @@ class InstitutionDocumentTest extends TestCase
         setPermissionsTeamId(null);
 
         return $user;
+    }
+
+    private function logoUpload(): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent('school-logo.png', $this->logoImageContent());
+    }
+
+    private function logoImageContent(): string
+    {
+        return base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+            true,
+        ) ?: throw new \RuntimeException('Unable to decode the PNG test fixture.');
     }
 }

@@ -36,11 +36,11 @@ export function InstitutionSidebar({
             ))
             .map((item) => item.to);
 
-        setOpenItems((current) => {
-            const next = [...new Set([...current, ...activeItems])];
-
-            return next.length === current.length ? current : next;
-        });
+        setOpenItems((current) => (
+            current.length === activeItems.length && current.every((to, index) => to === activeItems[index])
+                ? current
+                : activeItems
+        ));
     }, [items, location.pathname, location.search]);
 
     return (

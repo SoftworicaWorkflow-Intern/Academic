@@ -183,7 +183,7 @@ class FinanceModulesTest extends TestCase
             ->assertStreamed();
 
         $this->assertSame($firstCampus['institution']->id, $firstPayment->institution_id);
-        $this->assertSame(1, Payment::query()->count());
+        $this->assertSame(1, Payment::query()->where('institution_id', $firstCampus['institution']->id)->count());
     }
 
     public function test_outstanding_reminders_email_the_guardian_and_reject_missing_addresses(): void

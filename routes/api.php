@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\FeeController;
 use App\Http\Controllers\Api\FinanceController;
 use App\Http\Controllers\Api\InstitutionController;
 use App\Http\Controllers\Api\InstitutionDocumentController;
+use App\Http\Controllers\Api\InstitutionReportController;
 use App\Http\Controllers\Api\PasswordController;
 use App\Http\Controllers\Api\RoleManagementController;
 use App\Http\Controllers\Api\Staff\StaffAttendanceController;
@@ -77,9 +78,13 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/dashboard', [DashboardController::class, 'institution'])->name('api.institution.dashboard');
             Route::get('/logo', [InstitutionController::class, 'institutionLogo']);
             Route::middleware('permission:institution.settings.manage')->group(function (): void {
+                Route::get('/logo/metadata', [InstitutionController::class, 'institutionLogoMetadata']);
+                Route::post('/logo', [InstitutionController::class, 'uploadInstitutionLogo']);
+                Route::delete('/logo', [InstitutionController::class, 'removeInstitutionLogo']);
+            });
+            Route::middleware('permission:institution.users.manage')->group(function (): void {
                 Route::get('/profile', [InstitutionController::class, 'profile']);
                 Route::patch('/profile', [InstitutionController::class, 'updateProfile']);
-                Route::post('/logo', [InstitutionController::class, 'uploadInstitutionLogo']);
             });
             Route::get('/users', [WorkspaceController::class, 'institutionUsers']);
             Route::get('/roles', [WorkspaceController::class, 'institutionRoles']);
@@ -235,6 +240,19 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 Route::get('/finance/students', [FinanceController::class, 'students']);
                 Route::get('/outstanding-fees', [FinanceController::class, 'outstanding']);
                 Route::post('/outstanding-fees/{invoice}/reminders', [FinanceController::class, 'sendReminder'])->whereNumber('invoice');
+            });
+
+            Route::middleware('permission:reports.view')->group(function (): void {
+                Route::get('/reports/lookups', [InstitutionReportController::class, 'lookups']);
+                Route::get('/reports/analytics', [InstitutionReportController::class, 'analytics']);
+                Route::get('/reports/students', [InstitutionReportController::class, 'students']);
+                Route::get('/reports/students/export', [InstitutionReportController::class, 'exportStudents']);
+                Route::get('/reports/teachers', [InstitutionReportController::class, 'teachers']);
+                Route::get('/reports/teachers/export', [InstitutionReportController::class, 'exportTeachers']);
+                Route::get('/reports/attendance', [InstitutionReportController::class, 'attendance']);
+                Route::get('/reports/attendance/export', [InstitutionReportController::class, 'exportAttendance']);
+                Route::get('/reports/marks', [InstitutionReportController::class, 'marks']);
+                Route::get('/reports/marks/export', [InstitutionReportController::class, 'exportMarks']);
             });
 
             Route::middleware('module.permission:finance')->group(function (): void {

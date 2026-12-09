@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\Institution;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -86,7 +87,7 @@ class AuthController extends Controller
      *     permissions: list<string>,
      *     audience: 'platform'|'institution'|null,
      *     redirect_to: string|null,
-     *     institution: array{id: int, name: string, institution_code: string, type: string}|null
+     *     institution: array{id: int, name: string, institution_code: string, type: string, logo_url: string|null}|null
      * }
      */
     private function identity(User $user): array
@@ -137,8 +138,16 @@ class AuthController extends Controller
                 'name' => $institution->name,
                 'institution_code' => $institution->institution_code,
                 'type' => $institution->type,
+                'logo_url' => $this->institutionLogoUrl($institution),
             ],
         ];
+    }
+
+    private function institutionLogoUrl(Institution $institution): ?string
+    {
+        return $institution->logo_path
+            ? url('/api/institution/logo').'?v='.$institution->updated_at?->timestamp
+            : null;
     }
 
     /**

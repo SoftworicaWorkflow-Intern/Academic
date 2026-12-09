@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AttendanceRecord;
 use App\Models\ClassSubject;
 use App\Models\Examination;
 use App\Models\ExpenseCategory;
@@ -9,6 +10,7 @@ use App\Models\Institution;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
+use App\Models\Mark;
 use App\Models\Payment;
 use App\Models\SchoolClass;
 use App\Models\Section;
@@ -208,15 +210,55 @@ class AcademicFinanceTest extends TestCase
         ]);
     }
 
-    public function test_principal_can_view_academic_records_but_cannot_change_them(): void
+    public function test_principal_can_view_four_assigned_modules_but_cannot_change_records(): void
     {
         $campus = $this->campus('principal');
+        $class = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 8',
+        ]);
+        $section = Section::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'name' => 'A',
+        ]);
         $student = Student::query()->create([
             'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'section_id' => $section->id,
             'admission_number' => 'P-001',
             'first_name' => 'Asha',
             'last_name' => 'Rai',
             'status' => 'active',
+        ]);
+        $subject = Subject::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Science',
+            'code' => 'SCI',
+        ]);
+        ClassSubject::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'subject_id' => $subject->id,
+            'full_marks' => 100,
+            'pass_marks' => 40,
+            'practical_full_marks' => 0,
+            'practical_pass_marks' => 0,
+        ]);
+        $exam = Examination::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'name' => 'First Terminal',
+            'exam_type' => 'First Terminal',
+        ]);
+        Mark::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'examination_id' => $exam->id,
+            'student_id' => $student->id,
+            'subject_id' => $subject->id,
+            'theory_marks' => 80,
+            'practical_marks' => 0,
+            'workflow_status' => 'published',
         ]);
         Sanctum::actingAs($campus['user']);
 
@@ -224,10 +266,19 @@ class AcademicFinanceTest extends TestCase
         $this->getJson('/api/institution/students/'.$student->id)->assertOk();
         $this->getJson('/api/institution/teachers')->assertOk();
         $this->getJson('/api/institution/attendance')->assertOk();
+        $this->getJson('/api/institution/classes')->assertOk();
+        $this->getJson('/api/institution/examinations/'.$exam->id.'/results')
+            ->assertOk()
+            ->assertJsonPath('data.students.0.subjects.0.result.grade', 'A');
+        $this->getJson('/api/institution/reports/students')->assertOk();
         $this->postJson('/api/institution/students', [
             'admission_number' => 'P-002',
             'first_name' => 'Mina',
             'last_name' => 'Shah',
+        ])->assertForbidden();
+        $this->postJson('/api/institution/examinations/'.$exam->id.'/marks', [
+            'subject_id' => $subject->id,
+            'marks' => [],
         ])->assertForbidden();
         $this->postJson('/api/institution/attendance', [
             'student_id' => $student->id,
@@ -240,6 +291,287 @@ class AcademicFinanceTest extends TestCase
             'last_name' => 'Gurung',
         ])->assertForbidden();
         $this->getJson('/api/institution/financial-reports')->assertForbidden();
+        $this->getJson('/api/institution/logo/metadata')->assertForbidden();
+        $this->postJson('/api/institution/logo', [])->assertForbidden();
+        $this->deleteJson('/api/institution/logo')->assertForbidden();
+    }
+
+    public function test_principal_role_has_only_view_permissions_for_the_four_allowed_modules(): void
+    {
+        $campus = $this->campus('principal');
+        setPermissionsTeamId($campus['institution']->id);
+        $permissions = $campus['user']->getAllPermissions()->pluck('name')->sort()->values()->all();
+        setPermissionsTeamId(null);
+
+        $this->assertSame([
+            'attendance.view',
+            'institution.access',
+            'marks.view',
+            'reports.view',
+            'students.view',
+            'teachers.view',
+        ], $permissions);
+    }
+
+    public function test_accountant_student_report_filters_live_records_and_keeps_tenants_separate(): void
+    {
+        $campus = $this->campus('accountant');
+        $otherCampus = $this->campus('accountant');
+        $class = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 8',
+        ]);
+        $section = Section::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'name' => 'A',
+        ]);
+        $student = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'section_id' => $section->id,
+            'admission_number' => 'R-001',
+            'first_name' => 'Asha',
+            'last_name' => 'Rai',
+            'admission_date' => '2026-03-10',
+            'status' => 'active',
+        ]);
+        Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'admission_number' => 'R-002',
+            'first_name' => 'Mina',
+            'last_name' => 'Shah',
+            'admission_date' => '2025-03-10',
+            'status' => 'active',
+        ]);
+        Student::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'admission_number' => 'R-003',
+            'first_name' => 'Other',
+            'last_name' => 'School',
+            'admission_date' => '2026-03-10',
+            'status' => 'active',
+        ]);
+        Sanctum::actingAs($campus['user']);
+
+        $this->getJson('/api/institution/reports/students?school_class_id='.$class->id.'&section_id='.$section->id.'&from=2026-01-01&to=2026-12-31')
+            ->assertOk()
+            ->assertJsonPath('summary.total', 1)
+            ->assertJsonPath('summary.status_counts.active', 1)
+            ->assertJsonPath('data.0.admission_number', $student->admission_number);
+
+        $this->getJson('/api/institution/reports/students/export?school_class_id='.$class->id.'&section_id='.$section->id.'&from=2026-01-01&to=2026-12-31')
+            ->assertDownload('student-report.csv');
+    }
+
+    public function test_accountant_teacher_and_attendance_reports_return_filtered_summaries(): void
+    {
+        $campus = $this->campus('accountant');
+        $otherCampus = $this->campus('accountant');
+        $class = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 9',
+        ]);
+        $student = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'admission_number' => 'A-901',
+            'first_name' => 'Nima',
+            'last_name' => 'Gurung',
+            'status' => 'active',
+        ]);
+        $otherStudent = Student::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'admission_number' => 'O-901',
+            'first_name' => 'Other',
+            'last_name' => 'Student',
+            'status' => 'active',
+        ]);
+        AttendanceRecord::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'student_id' => $student->id,
+            'attended_on' => '2026-03-11',
+            'status' => 'present',
+        ]);
+        AttendanceRecord::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'student_id' => $otherStudent->id,
+            'attended_on' => '2026-03-11',
+            'status' => 'absent',
+        ]);
+        Teacher::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'employee_code' => 'T-901',
+            'first_name' => 'Laxmi',
+            'last_name' => 'Karki',
+            'department' => 'Science',
+            'status' => 'active',
+        ]);
+        Teacher::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'employee_code' => 'T-902',
+            'first_name' => 'Other',
+            'last_name' => 'Teacher',
+            'status' => 'active',
+        ]);
+        Sanctum::actingAs($campus['user']);
+
+        $this->getJson('/api/institution/reports/teachers?search=T-901&status=active')
+            ->assertOk()
+            ->assertJsonPath('summary.total', 1)
+            ->assertJsonPath('data.0.employee_code', 'T-901');
+        $this->getJson('/api/institution/reports/attendance?from=2026-03-11&to=2026-03-11&school_class_id='.$class->id)
+            ->assertOk()
+            ->assertJsonPath('summary.total', 1)
+            ->assertJsonPath('summary.status_counts.present', 1)
+            ->assertJsonPath('summary.attendance_rate', 100);
+    }
+
+    public function test_analytics_and_marks_reports_use_tenant_scoped_published_records_and_respect_finance_access(): void
+    {
+        $principalCampus = $this->campus('principal');
+        $otherCampus = $this->campus('principal');
+        $schoolClass = SchoolClass::query()->create([
+            'institution_id' => $principalCampus['institution']->id,
+            'name' => 'Grade 7',
+        ]);
+        $student = Student::query()->create([
+            'institution_id' => $principalCampus['institution']->id,
+            'school_class_id' => $schoolClass->id,
+            'admission_number' => 'AN-701',
+            'roll_number' => '7',
+            'first_name' => 'Asha',
+            'last_name' => 'Rai',
+            'status' => 'active',
+        ]);
+        $subject = Subject::query()->create([
+            'institution_id' => $principalCampus['institution']->id,
+            'name' => 'Mathematics',
+            'code' => 'MATH-701',
+        ]);
+        ClassSubject::query()->create([
+            'institution_id' => $principalCampus['institution']->id,
+            'school_class_id' => $schoolClass->id,
+            'subject_id' => $subject->id,
+            'full_marks' => 100,
+            'pass_marks' => 40,
+            'practical_full_marks' => 0,
+            'practical_pass_marks' => 0,
+        ]);
+        $examination = Examination::query()->create([
+            'institution_id' => $principalCampus['institution']->id,
+            'school_class_id' => $schoolClass->id,
+            'name' => 'First Terminal',
+            'exam_type' => 'First Terminal',
+            'starts_on' => '2026-03-10',
+        ]);
+        Mark::query()->create([
+            'institution_id' => $principalCampus['institution']->id,
+            'examination_id' => $examination->id,
+            'student_id' => $student->id,
+            'subject_id' => $subject->id,
+            'theory_marks' => 80,
+            'practical_marks' => 0,
+            'workflow_status' => 'published',
+        ]);
+        $draftExamination = Examination::query()->create([
+            'institution_id' => $principalCampus['institution']->id,
+            'school_class_id' => $schoolClass->id,
+            'name' => 'Second Terminal',
+            'exam_type' => 'Second Terminal',
+            'starts_on' => '2026-03-20',
+        ]);
+        Mark::query()->create([
+            'institution_id' => $principalCampus['institution']->id,
+            'examination_id' => $draftExamination->id,
+            'student_id' => $student->id,
+            'subject_id' => $subject->id,
+            'theory_marks' => 10,
+            'practical_marks' => 0,
+            'workflow_status' => 'draft',
+        ]);
+        AttendanceRecord::query()->create([
+            'institution_id' => $principalCampus['institution']->id,
+            'student_id' => $student->id,
+            'attended_on' => '2026-03-11',
+            'status' => 'present',
+        ]);
+        $otherClass = SchoolClass::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'name' => 'Other Grade',
+        ]);
+        $otherStudent = Student::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'school_class_id' => $otherClass->id,
+            'admission_number' => 'AN-OTHER',
+            'first_name' => 'Other',
+            'last_name' => 'Student',
+            'status' => 'active',
+        ]);
+        $otherSubject = Subject::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'name' => 'Other subject',
+            'code' => 'OTHER-701',
+        ]);
+        $otherExamination = Examination::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'school_class_id' => $otherClass->id,
+            'name' => 'Other Terminal',
+            'exam_type' => 'First Terminal',
+            'starts_on' => '2026-03-10',
+        ]);
+        Mark::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'examination_id' => $otherExamination->id,
+            'student_id' => $otherStudent->id,
+            'subject_id' => $otherSubject->id,
+            'theory_marks' => 99,
+            'practical_marks' => 0,
+            'workflow_status' => 'published',
+        ]);
+
+        Sanctum::actingAs($principalCampus['user']);
+        $analytics = $this->getJson('/api/institution/reports/analytics?from=2026-03-01&to=2026-03-31')
+            ->assertOk()
+            ->assertJsonPath('data.currency', $principalCampus['institution']->currency ?? 'NPR')
+            ->assertJsonPath('data.metrics.total_students', 1)
+            ->assertJsonPath('data.metrics.average_attendance', 100)
+            ->assertJsonPath('data.metrics.examination_performance', 80)
+            ->assertJsonPath('data.charts.student_distribution_by_class.0.label', 'Grade 7')
+            ->assertJsonPath('data.charts.examination_performance_by_terminal.0.pass_rate', 100);
+        $this->assertArrayNotHasKey('fee_collection_total', $analytics->json('data.metrics'));
+        $this->assertArrayNotHasKey('monthly_fee_collection_trends', $analytics->json('data.charts'));
+
+        $this->getJson('/api/institution/reports/marks?from=2026-03-01&to=2026-03-31&school_class_id='.$schoolClass->id)
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.student.name', 'Asha Rai')
+            ->assertJsonPath('data.0.subject.name', 'Mathematics')
+            ->assertJsonPath('data.0.obtained_marks', 80)
+            ->assertJsonPath('data.0.grade', 'A');
+        $this->get('/api/institution/reports/marks/export?examination_id='.$examination->id)
+            ->assertOk()
+            ->assertDownload('marks-examination-report.csv');
+
+        $accountantCampus = $this->campus('accountant');
+        Sanctum::actingAs($accountantCampus['user']);
+        $this->getJson('/api/institution/reports/analytics')
+            ->assertOk()
+            ->assertJsonPath('data.metrics.fee_collection_total', 0)
+            ->assertJsonPath('data.metrics.outstanding_fees', 0)
+            ->assertJsonStructure(['data' => ['charts' => ['monthly_fee_collection_trends', 'income_vs_expenses']]]);
+    }
+
+    public function test_accountant_can_manage_logo_but_cannot_read_or_edit_school_profile(): void
+    {
+        $campus = $this->campus('accountant');
+        Sanctum::actingAs($campus['user']);
+
+        $this->getJson('/api/institution/profile')->assertForbidden();
+        $this->patchJson('/api/institution/profile', ['name' => 'Unauthorized change'])->assertForbidden();
+        $this->postJson('/api/institution/logo', [])->assertUnprocessable()
+            ->assertJsonValidationErrors(['logo']);
     }
 
     public function test_principal_cannot_update_school_profile(): void

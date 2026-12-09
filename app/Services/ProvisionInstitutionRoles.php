@@ -116,12 +116,11 @@ class ProvisionInstitutionRoles
                 'permissions' => $adminPermissions,
             ],
             'principal' => [
-                'description' => 'Oversee academics, staff, attendance, and student records.',
+                'description' => 'View teacher, student, marks, and student attendance records.',
                 'permissions' => [
                     'institution.access',
                     'students.view',
                     'teachers.view',
-                    'academics.view',
                     'attendance.view',
                     'marks.view',
                     'reports.view',
