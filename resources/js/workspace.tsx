@@ -9,20 +9,24 @@ import {
     YAxis,
 } from 'recharts';
 import {
-    Bell,
     BookOpen,
+    BookOpenCheck,
     Building2,
     ArrowRight,
     CalendarCheck,
-    ChevronRight,
+    ChartNoAxesCombined,
+    ClipboardList,
     Download,
     Edit2,
     Eye,
     EyeOff,
     FileText,
     GraduationCap,
+    ImagePlus,
     KeyRound,
+    Layers3,
     LayoutDashboard,
+    NotebookTabs,
     PanelLeftClose,
     PanelLeftOpen,
     Receipt,
@@ -32,11 +36,11 @@ import {
     Pencil,
     Trash2,
     Upload,
-    Users,
+    UserRound,
     Wallet,
     X,
 } from 'lucide-react';
-import { AppSidebar, visibleGroups, type NavGroup } from './sidebar';
+import { AppSidebar, InstitutionSidebar, visibleGroups, visibleItems, type NavGroup, type NavItem } from './sidebar';
 import { Link, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, getErrorMessage, getWorkspaceUser, type AuthUser, type PlatformDashboard } from './api';
 import { TopNavbar } from './top-navbar';
@@ -89,58 +93,39 @@ const platformNav: NavGroup[] = [
     ] },
 ];
 
-const institutionNav: NavGroup[] = [
-    { label: 'Overview', icon: LayoutDashboard, items: [{ label: 'Dashboard', to: '/dashboard' }] },
-    { label: 'People Management', icon: Users, items: [
-        { label: 'Teachers', to: '/teachers', any: ['teachers.view', 'teachers.manage'] },
-        { label: 'Students', to: '/students', any: ['students.view', 'students.manage'] },
-        { label: 'Staff Management', to: '/staff', any: ['staff.view', 'staff.manage'] },
-    ] },
-    { label: 'Academic Management', icon: BookOpen, items: [
-        { label: 'Marks & Results', to: '/marks', any: ['marks.view', 'marks.enter', 'marks.manage'] },
-        { label: 'Classes', to: '/classes', any: ['academics.view', 'academics.manage'] },
-        { label: 'Sections', to: '/sections', any: ['academics.view', 'academics.manage'] },
-        { label: 'Roll Numbers', to: '/students?view=roll-numbers', any: ['students.view', 'students.manage'] },
-        { label: 'Subjects', to: '/subjects', any: ['academics.view', 'academics.manage'] },
-        { label: 'Examinations', to: '/examinations', any: ['marks.view', 'marks.enter', 'marks.manage'], children: [] },
-        { label: 'Timetable', to: '/timetable', any: ['academics.view', 'academics.manage'] },
-    ] },
-    { label: 'Finance', icon: Wallet, items: [
-        { label: 'Fee Management', to: '/fee-structures', any: ['finance.manage', 'finance.collect'], children: [
-            { label: 'Fee Structure', to: '/fee-structures', any: ['finance.view', 'finance.manage'] },
-            { label: 'Invoices', to: '/invoices', any: ['finance.manage', 'finance.collect'] },
-            { label: 'Fee Collection', to: '/fee-collection', any: ['finance.manage', 'finance.collect'] },
-            { label: 'Payments', to: '/payments', any: ['finance.manage', 'finance.collect'] },
-            { label: 'Outstanding Fees', to: '/outstanding-fees', any: ['finance.manage', 'finance.collect'] },
-        ] },
-        { label: 'Expenses', to: '/expenses', permission: 'finance.manage' },
-    ] },
-    { label: 'Attendance', icon: Bell, items: [
-        { label: 'Student Attendance', to: '/attendance/students', any: ['attendance.view', 'attendance.manage'] },
-        { label: 'Attendance Reports', to: '/attendance/reports', any: ['attendance.view', 'attendance.manage'] },
-        { label: 'Teacher Attendance', to: '/attendance/teachers', permission: 'attendance.manage' },
-    ] },
-    { label: 'Reports', icon: Receipt, items: [
-        { label: 'Academic Reports', to: '/marks', permission: 'reports.view' },
-        { label: 'Student Reports', to: '/students?view=reports', permission: 'reports.view' },
-        { label: 'Teacher Reports', to: '/teachers?view=reports', permission: 'reports.view' },
-        { label: 'Attendance Reports', to: '/attendance/reports', permission: 'attendance.view' },
-        { label: 'Financial Reports', to: '/financial-reports', any: ['finance.view', 'finance.manage'] },
-    ] },
-    { label: 'Communication', icon: Bell, items: [
-        { label: 'Notices', to: '/notices', any: ['notices.view', 'notices.manage'] },
-        { label: 'Documents', to: '/documents', any: ['notices.view', 'notices.manage'] },
-    ] },
-    { label: 'Administration', icon: Settings, items: [
-        { label: 'User Management', to: '/users', any: ['institution.users.view', 'institution.users.manage'] },
-        { label: 'Roles & Permissions', to: '/roles', any: ['institution.roles.view', 'institution.roles.manage'] },
-        { label: 'Reports', to: '/reports' },
-    ] },
-    { label: 'Settings', icon: Settings, items: [
-        { label: 'School Profile', to: '/profile', permission: 'institution.settings.manage' },
-        { label: 'Change School Logo', to: '/settings?tab=logo', permission: 'institution.settings.manage' },
-        { label: 'Change Password', to: '/settings?tab=password', permission: 'institution.settings.manage' },
-    ] },
+const institutionNav: NavItem[] = [
+    { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
+    { label: 'Teacher', to: '/teachers', icon: UserRound, any: ['teachers.view', 'teachers.manage'] },
+    { label: 'Student', to: '/students', icon: GraduationCap, any: ['students.view', 'students.manage'] },
+    { label: 'Marks', to: '/marks', icon: ClipboardList, any: ['marks.view', 'marks.enter', 'marks.manage'] },
+    { label: 'Fee', to: '/fee-structures', icon: Wallet, any: ['finance.view', 'finance.manage', 'finance.collect'] },
+    { label: 'Student Attendance', to: '/attendance/students', icon: CalendarCheck, any: ['attendance.view', 'attendance.manage'] },
+    {
+        label: 'Exam',
+        to: '/examinations',
+        icon: BookOpenCheck,
+        any: ['academics.manage', 'marks.manage'],
+        children: ['First Terminal', 'Second Terminal', 'Third Terminal', 'Final Terminal'].map((terminal) => ({
+            label: terminal,
+            to: `/examinations?exam_type=${encodeURIComponent(terminal)}`,
+            icon: BookOpen,
+            any: ['academics.manage', 'marks.manage'],
+        })),
+    },
+    { label: 'Class', to: '/classes', icon: Building2, permission: 'academics.manage' },
+    { label: 'Section', to: '/sections', icon: Layers3, permission: 'academics.manage' },
+    { label: 'Subject', to: '/subjects', icon: NotebookTabs, permission: 'academics.manage' },
+    { label: 'Report', to: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
+    {
+        label: 'Settings',
+        to: '/settings?tab=password',
+        icon: Settings,
+        permission: 'institution.settings.manage',
+        children: [
+            { label: 'Change Password', to: '/settings?tab=password', icon: KeyRound, permission: 'institution.settings.manage' },
+            { label: 'Change School Logo', to: '/settings?tab=logo', icon: ImagePlus, permission: 'institution.settings.manage' },
+        ],
+    },
 ];
 
 export function PlatformApp() {
@@ -156,51 +141,10 @@ export function PlatformApp() {
 
 export function InstitutionApp() {
     const { user } = useWorkspaceAuth();
-    const [examTypes, setExamTypes] = useState<string[]>([]);
-    const [navigationError, setNavigationError] = useState<string | null>(null);
-
-    useEffect(() => {
-        let isMounted = true;
-
-        if (!user?.permissions.some((permission) => ['marks.view', 'marks.enter'].includes(permission))) {
-            setExamTypes([]);
-
-            return () => {
-                isMounted = false;
-            };
-        }
-
-        api.get<{ data: Array<{ exam_type: string }> }>('/api/institution/examinations')
-            .then(({ data }) => {
-                if (isMounted) {
-                    setExamTypes([...new Set(data.data.map((exam) => exam.exam_type).filter(Boolean))].sort());
-                    setNavigationError(null);
-                }
-            })
-            .catch((reason: unknown) => {
-                if (isMounted) {
-                    setNavigationError(getErrorMessage(reason, 'Unable to load examination navigation.'));
-                }
-            });
-
-        return () => {
-            isMounted = false;
-        };
-    }, [user?.id, user?.permissions]);
-
-    const navigation = visibleGroups(institutionNav.map((group) => ({
-        ...group,
-        items: group.items.map((item) => item.label !== 'Examinations' ? item : {
-            ...item,
-            children: examTypes.map((examType) => ({
-                label: examType,
-                to: `/examinations?exam_type=${encodeURIComponent(examType)}`,
-            })),
-        }),
-    })), user?.permissions ?? [], user?.roles ?? []);
+    const navigation = visibleItems(institutionNav, user?.permissions ?? [], user?.roles ?? []);
 
     return (
-        <Shell audience="institution" navigation={navigation} navigationError={navigationError}>
+        <Shell audience="institution" navigation={[]} institutionNavigation={navigation}>
             <InstitutionPageAccess>
                 <Outlet />
             </InstitutionPageAccess>
@@ -223,9 +167,11 @@ function InstitutionPageAccess({ children }: { children: ReactNode }) {
     } else if (path.startsWith('/staff')) {
         allowed = hasAny(['staff.view', 'staff.manage']);
     } else if (['/academics', '/academic-sessions', '/classes', '/sections', '/subjects', '/timetable'].some((route) => path.startsWith(route))) {
-        allowed = hasAny(['academics.view', 'academics.manage']);
-    } else if (path.startsWith('/marks') || path.startsWith('/examinations')) {
+        allowed = permissions.includes('academics.manage');
+    } else if (path.startsWith('/marks')) {
         allowed = hasAny(['marks.view', 'marks.enter']);
+    } else if (path.startsWith('/examinations')) {
+        allowed = hasAny(['academics.manage', 'marks.manage']);
     } else if (path.startsWith('/attendance/teachers')) {
         allowed = permissions.includes('attendance.manage');
     } else if (path.startsWith('/attendance')) {
@@ -262,11 +208,13 @@ function InstitutionPageAccess({ children }: { children: ReactNode }) {
 function Shell({
     audience,
     navigation,
+    institutionNavigation = [],
     navigationError,
     children,
 }: {
     audience: 'platform' | 'institution';
     navigation: NavGroup[];
+    institutionNavigation?: NavItem[];
     navigationError?: string | null;
     children: ReactNode;
 }) {
@@ -274,12 +222,24 @@ function Shell({
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(() => localStorage.getItem('campus-sidebar-collapsed') === 'true');
+    const [isDesktop, setIsDesktop] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
     const [query, setQuery] = useState('');
     const location = useLocation();
+    const sidebarCollapsed = audience === 'institution' ? collapsed && isDesktop : collapsed;
 
     useEffect(() => {
         localStorage.setItem('campus-sidebar-collapsed', String(collapsed));
     }, [collapsed]);
+
+    useEffect(() => {
+        const mediaQuery = window.matchMedia('(min-width: 1024px)');
+        const updateViewport = () => setIsDesktop(mediaQuery.matches);
+
+        updateViewport();
+        mediaQuery.addEventListener('change', updateViewport);
+
+        return () => mediaQuery.removeEventListener('change', updateViewport);
+    }, []);
 
     async function logout() {
         await api.post('/api/logout');
@@ -298,19 +258,38 @@ function Shell({
                 .filter((item) => `${group.label} ${item.label}`.toLowerCase().includes(query.toLowerCase()) || item.children?.length),
         }))
         .filter((group) => group.items.length > 0);
-    const currentItem = navigation.flatMap((group) => group.items.flatMap((item) => [
-        { label: item.label, to: item.to, group: group.label },
-        ...(item.children ?? []).map((child) => ({ label: child.label, to: child.to, group: group.label })),
-    ])).find((item) => item.to.split('?')[0] === location.pathname
+    const normalizedQuery = query.trim().toLowerCase();
+    const filteredInstitutionNavigation = institutionNavigation
+        .map((item) => {
+            const parentMatches = item.label.toLowerCase().includes(normalizedQuery);
+
+            return {
+                ...item,
+                children: item.children?.filter((child) => !normalizedQuery || parentMatches || child.label.toLowerCase().includes(normalizedQuery)),
+            };
+        })
+        .filter((item) => !normalizedQuery
+            || item.label.toLowerCase().includes(normalizedQuery)
+            || item.children?.length);
+    const pageLinks: Array<{ label: string; to: string; group?: string }> = audience === 'institution'
+        ? institutionNavigation.flatMap((item) => [
+            { label: item.label, to: item.to },
+            ...(item.children ?? []).map((child) => ({ label: child.label, to: child.to })),
+        ])
+        : navigation.flatMap((group) => group.items.flatMap((item) => [
+            { label: item.label, to: item.to, group: group.label },
+            ...(item.children ?? []).map((child) => ({ label: child.label, to: child.to, group: group.label })),
+        ]));
+    const currentItem = pageLinks.find((item) => item.to.split('?')[0] === location.pathname
         && (!item.to.includes('?') || new URLSearchParams(item.to.split('?')[1]).toString() === new URLSearchParams(location.search).toString()));
 
     return (
-        <div className={`flex min-h-screen flex-col bg-[#f4f6f8] text-slate-900 lg:grid lg:grid-rows-[minmax(0,1fr)] ${collapsed ? 'lg:grid-cols-[76px_minmax(0,1fr)]' : 'lg:grid-cols-[272px_minmax(0,1fr)]'}`}>
+        <div className={`flex min-h-screen flex-col bg-[#f4f6f8] text-slate-900 lg:grid lg:grid-rows-[minmax(0,1fr)] ${audience === 'institution' ? 'lg:transition-[grid-template-columns] lg:duration-300 lg:ease-in-out' : ''} ${collapsed ? 'lg:grid-cols-[76px_minmax(0,1fr)]' : 'lg:grid-cols-[272px_minmax(0,1fr)]'}`}>
             {open && <button className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden" aria-label="Close navigation" onClick={() => setOpen(false)} />}
             <aside className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-slate-200 bg-[#f7f8fa] transition-transform lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
                 <div className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white"><GraduationCap className="size-4" /></span>
-                    {!collapsed && (
+                    {!sidebarCollapsed && (
                         <div className="min-w-0">
                             <p className="text-sm font-semibold">Campus OS</p>
                             <p className="truncate text-[11px] text-slate-500">{audience === 'platform' ? 'IT management' : user?.institution?.name}</p>
@@ -321,20 +300,28 @@ function Shell({
                     </button>
                     <button className="ml-auto lg:hidden" aria-label="Close navigation" onClick={() => setOpen(false)}><X className="size-4" /></button>
                 </div>
-                {!collapsed && <div className="shrink-0 px-3 py-3">
+                {!sidebarCollapsed && <div className="shrink-0 px-3 py-3">
                     <div className="relative">
                         <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" />
-                        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a section" className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-blue-500" />
+                        <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={audience === 'institution' ? 'Search school navigation' : 'Search platform navigation'} placeholder={audience === 'institution' ? 'Search navigation' : 'Find a section'} className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-blue-500" />
                     </div>
                 </div>}
-                <AppSidebar groups={filtered} collapsed={collapsed} onNavigate={() => setOpen(false)} />
+                {audience === 'institution'
+                    ? <InstitutionSidebar items={filteredInstitutionNavigation} collapsed={sidebarCollapsed} onNavigate={() => setOpen(false)} searchQuery={normalizedQuery} />
+                    : <AppSidebar groups={filtered} collapsed={collapsed} onNavigate={() => setOpen(false)} />}
             </aside>
             <div className="flex min-h-screen min-w-0 flex-1 flex-col">
                 <TopNavbar user={user} onOpenMenu={() => setOpen(true)} onLogout={logout} />
                 <motion.main initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 sm:px-6">
                     <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 text-xs text-slate-500">
-                        <Link to={audience === 'platform' ? '/admin/dashboard' : '/dashboard'} className="hover:text-blue-700">Overview</Link>
-                        {currentItem && <><span aria-hidden="true">/</span><span>{currentItem.group}</span><span aria-hidden="true">/</span><span className="font-medium text-slate-700">{currentItem.label}</span></>}
+                        <Link to={audience === 'platform' ? '/admin/dashboard' : '/dashboard'} className="hover:text-blue-700">{audience === 'platform' ? 'Overview' : 'Dashboard'}</Link>
+                        {currentItem && !(audience === 'institution' && currentItem.to === '/dashboard') && (
+                            <>
+                                <span aria-hidden="true">/</span>
+                                {audience === 'platform' && currentItem.group && <><span>{currentItem.group}</span><span aria-hidden="true">/</span></>}
+                                <span className="font-medium text-slate-700">{currentItem.label}</span>
+                            </>
+                        )}
                     </nav>
                     {navigationError && <p role="status" className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{navigationError}</p>}
                     {children}
@@ -3044,30 +3031,47 @@ export function ReportsPage() {
     const { user } = useWorkspaceAuth();
     const availableReports = [
         {
-            title: 'Financial reports',
-            detail: 'Review collections, outstanding balances, payment trends, and export financial data.',
-            to: '/financial-reports',
-            permission: 'finance.manage',
-            icon: Receipt,
-            tone: 'bg-emerald-50 text-emerald-700',
-        },
-        {
-            title: 'Attendance reports',
-            detail: 'Review recent student attendance records for this institution.',
-            to: '/attendance/reports',
-            permission: 'attendance.manage',
-            icon: Bell,
+            title: 'Student reports',
+            detail: 'Review student records, enrollment details, and class information.',
+            to: '/students',
+            permissions: ['students.view', 'students.manage'],
+            icon: GraduationCap,
             tone: 'bg-blue-50 text-blue-700',
         },
         {
-            title: 'Exam results',
-            detail: 'Review marks, grades, and result previews for examinations.',
-            to: '/marks',
-            permission: 'marks.enter',
-            icon: GraduationCap,
+            title: 'Teacher reports',
+            detail: 'Review teacher records and institution staff information.',
+            to: '/teachers',
+            permissions: ['teachers.view', 'teachers.manage'],
+            icon: UserRound,
             tone: 'bg-violet-50 text-violet-700',
         },
-    ].filter((report) => user?.permissions.includes(report.permission));
+        {
+            title: 'Marks reports',
+            detail: 'Review examination marks, grades, and published results.',
+            to: '/marks',
+            permissions: ['marks.view', 'marks.enter', 'marks.manage'],
+            icon: ClipboardList,
+            tone: 'bg-violet-50 text-violet-700',
+        },
+        {
+            title: 'Attendance reports',
+            detail: 'Review daily student attendance and attendance history.',
+            to: '/attendance/reports',
+            permissions: ['attendance.view', 'attendance.manage'],
+            icon: CalendarCheck,
+            tone: 'bg-cyan-50 text-cyan-700',
+        },
+        {
+            title: 'Financial reports',
+            detail: 'Review collections, outstanding balances, payment trends, and export financial data.',
+            to: '/financial-reports',
+            permissions: ['finance.view', 'finance.manage'],
+            icon: Receipt,
+            tone: 'bg-emerald-50 text-emerald-700',
+        },
+    ].filter((report) => user?.permissions.includes('reports.view')
+        && report.permissions.some((permission) => user.permissions.includes(permission)));
 
     return (
         <>
