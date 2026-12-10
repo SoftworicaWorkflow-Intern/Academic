@@ -148,6 +148,11 @@ class AuthController extends Controller
                 'institution_code' => $institution->institution_code,
                 'type' => $institution->type,
                 'logo_url' => $this->institutionLogoUrl($institution),
+                'registration_number' => $institution->registration_number,
+                'email' => $institution->email,
+                'phone' => $institution->phone,
+                'address' => $institution->address,
+                'city' => $institution->city,
             ],
         ];
     }

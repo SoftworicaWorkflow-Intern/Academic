@@ -105,8 +105,26 @@ const platformNav: NavGroup[] = [
 
 const institutionNav: NavItem[] = [
     { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-    { label: 'Teacher', to: '/teachers', icon: UserRound, any: ['teachers.view', 'teachers.manage'] },
-    { label: 'Student', to: '/students', icon: GraduationCap, any: ['students.view', 'students.manage'] },
+    {
+        label: 'Teacher',
+        to: '/teachers',
+        icon: UserRound,
+        any: ['teachers.view', 'teachers.create', 'teachers.manage'],
+        children: [
+            { label: 'All Teachers', to: '/teachers', icon: Users, any: ['teachers.view', 'teachers.manage'] },
+            { label: 'Add Teachers', to: '/teachers/create', icon: UserPlus, any: ['teachers.create', 'teachers.manage'] },
+        ],
+    },
+    {
+        label: 'Student',
+        to: '/students',
+        icon: GraduationCap,
+        any: ['students.view', 'students.create', 'students.manage'],
+        children: [
+            { label: 'All Students', to: '/students', icon: Users, any: ['students.view', 'students.manage'] },
+            { label: 'Add Students', to: '/students/create', icon: UserPlus, any: ['students.create', 'students.manage'] },
+        ],
+    },
     { label: 'Marks', to: '/marks', icon: ClipboardList, any: ['marks.view', 'marks.enter', 'marks.manage'] },
     { label: 'Fee', to: '/fee-structures', icon: Wallet, any: ['finance.view', 'finance.manage', 'finance.collect'] },
     { label: 'Student Attendance', to: '/attendance/students', icon: CalendarCheck, any: ['attendance.view', 'attendance.manage'] },
@@ -167,8 +185,12 @@ function InstitutionPageAccess({ children }: { children: ReactNode }) {
     const hasAny = (required: string[]) => required.some((permission) => permissions.includes(permission));
     let allowed = true;
 
-    if (path.startsWith('/students')) {
+    if (path === '/students/create') {
+        allowed = hasAny(['students.create', 'students.manage']);
+    } else if (path.startsWith('/students')) {
         allowed = hasAny(['students.view', 'students.manage']);
+    } else if (path === '/teachers/create') {
+        allowed = hasAny(['teachers.create', 'teachers.manage']);
     } else if (path.startsWith('/teachers')) {
         allowed = hasAny(['teachers.view', 'teachers.manage']);
     } else if (path.startsWith('/staff-activity')) {
@@ -1173,7 +1195,6 @@ export function TeachersPage() {
         }>;
     };
     type TeacherOption = { id: number; name: string; sections?: Array<{ id: number; name: string }>; };
-    type TeacherAssignment = { school_class_id: string; section_ids: string[]; subject_ids: string[] };
 
     const [page, setPage] = useState<{ data: TeacherRow[]; current_page: number; last_page: number; per_page: number; total: number; summary?: { total: number; active: number; inactive: number; new_this_month: number } } | null>(null);
     const [classes, setClasses] = useState<TeacherOption[]>([]);
@@ -1195,7 +1216,8 @@ export function TeachersPage() {
     const [actionMenu, setActionMenu] = useState<number | null>(null);
     const [photo, setPhoto] = useState<File | null>(null);
     const [saving, setSaving] = useState(false);
-    const [assignments, setAssignments] = useState<TeacherAssignment[]>([]);
+    const location = useLocation();
+    const navigate = useNavigate();
     const [form, setForm] = useState({
         employee_code: '', first_name: '', last_name: '', gender: '', date_of_birth: '',
         email: '', phone: '', address: '', department: '', qualification: '',
@@ -1246,26 +1268,26 @@ export function TeachersPage() {
     function openCreate() {
         setEditing(null);
         setPhoto(null);
-        setAssignments([]);
         setForm({ employee_code: '', first_name: '', last_name: '', gender: '', date_of_birth: '', email: '', phone: '', address: '', department: '', qualification: '', specialization: '', joining_date: '', employment_type: '', salary: '', status: 'active' });
         setOpen(true);
+    }
+
+    useEffect(() => {
+        if (location.pathname === '/teachers/create' && canCreate) {
+            openCreate();
+        }
+    }, [location.pathname, canCreate]);
+
+    function closeTeacherForm() {
+        setOpen(false);
+        if (location.pathname === '/teachers/create') {
+            navigate('/teachers');
+        }
     }
 
     function openEdit(teacher: TeacherRow) {
         setEditing(teacher);
         setPhoto(null);
-        const grouped = new Map<string, TeacherAssignment>();
-        (teacher.class_subjects ?? []).forEach((assignment) => {
-            const classId = String(assignment.school_class_id);
-            const subjectId = String(assignment.subject_id);
-            const current = grouped.get(classId) ?? { school_class_id: classId, section_ids: [], subject_ids: [] };
-            if (assignment.applicable_section_ids?.length) {
-                current.section_ids = Array.from(new Set([...current.section_ids, ...assignment.applicable_section_ids.map(String)]));
-            }
-            current.subject_ids = Array.from(new Set([...current.subject_ids, subjectId]));
-            grouped.set(classId, current);
-        });
-        setAssignments(Array.from(grouped.values()));
         setForm({
             employee_code: teacher.employee_code ?? '',
             first_name: teacher.first_name ?? '',
@@ -1304,11 +1326,6 @@ export function TeachersPage() {
             Object.entries(form).forEach(([key, value]) => {
                 if (value !== '' && (key !== 'salary' || canViewSalary)) body.append(key, value);
             });
-            body.append('assignments', JSON.stringify(assignments.map((assignment) => ({
-                school_class_id: Number(assignment.school_class_id),
-                section_ids: assignment.section_ids.map(Number),
-                subject_ids: assignment.subject_ids.map(Number),
-            })).filter((assignment) => Number.isFinite(assignment.school_class_id))));
             if (photo) body.append('photo', photo);
             if (editing) {
                 await api.post(`/api/institution/teachers/${editing.id}`, body);
@@ -1317,7 +1334,7 @@ export function TeachersPage() {
                 await api.post('/api/institution/teachers', body);
                 setToast('Teacher added successfully.');
             }
-            setOpen(false);
+            closeTeacherForm();
         } catch (reason: unknown) {
             setError(getErrorMessage(reason, 'Unable to save the teacher.'));
         } finally {
@@ -1343,7 +1360,7 @@ export function TeachersPage() {
 
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div><h1 className="text-2xl font-semibold tracking-tight text-slate-900">Teacher Management</h1><p className="mt-1 text-sm text-slate-500">Manage teacher profiles, employment details, and academic assignments.</p></div>
-                {canCreate && <button type="button" onClick={openCreate} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800"><UserPlus className="size-4" />Add Teacher</button>}
+                {canCreate && <button type="button" onClick={() => navigate('/teachers/create')} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800"><UserPlus className="size-4" />Add Teacher</button>}
             </div>
             {toast && <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{toast}<button type="button" onClick={() => setToast(null)} className="float-right"><X className="size-4" /></button></div>}
             {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
@@ -1412,9 +1429,9 @@ export function TeachersPage() {
 
             <AnimatePresence>
                 {open && (
-                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
+                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) closeTeacherForm(); }}>
                         <motion.div initial={{ opacity: 0, y: 12, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: .98 }} className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl">
-                            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4"><div><h2 className="text-lg font-semibold text-slate-900">{editing ? 'Edit Teacher' : 'Add Teacher'}</h2><p className="text-sm text-slate-500">Complete the teacher profile.</p></div><button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-5" /></button></div>
+                            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4"><div><h2 className="text-lg font-semibold text-slate-900">{editing ? 'Edit Teacher' : 'Add Teacher'}</h2><p className="text-sm text-slate-500">Complete the teacher profile.</p></div><button type="button" onClick={closeTeacherForm} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-5" /></button></div>
                             <form id="teacher-form" onSubmit={submitTeacher} className="min-h-0 flex-1 overflow-y-auto p-6">
                                 <div className="grid gap-5">
                                     <section className="rounded-xl border border-slate-200 p-5"><h3 className="mb-4 text-sm font-semibold text-slate-900">Personal Information</h3><div className="grid gap-4 md:grid-cols-3">
@@ -1436,73 +1453,9 @@ export function TeachersPage() {
                                         {canViewSalary && <label><span className="mb-1 block text-xs font-medium text-slate-600">Salary</span><input type="number" min="0" value={form.salary} onChange={(event)=>setForm({...form,salary:event.target.value})} className={inputClass} /></label>}
                                         <label><span className="mb-1 block text-xs font-medium text-slate-600">Employment Status</span><select value={form.status} onChange={(event)=>setForm({...form,status:event.target.value})} className={inputClass}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
                                     </div></section>
-                                    <section className="rounded-xl border border-slate-200 p-5">
-                                        <div className="mb-4 flex items-center justify-between gap-3">
-                                            <div>
-                                                <h3 className="text-sm font-semibold text-slate-900">Academic Assignment</h3>
-                                                <p className="mt-1 text-xs text-slate-500">Assign this teacher to classes and subjects.</p>
-                                            </div>
-                                            <button type="button" onClick={() => setAssignments((current) => [...current, { school_class_id: '', section_ids: [], subject_ids: [] }])} className="h-9 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition hover:bg-blue-100">+ Add Assignment</button>
-                                        </div>
-                                        {assignments.length === 0 ? (
-                                            <p className="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-500">No academic assignments added.</p>
-                                        ) : (
-                                            <div className="space-y-3">
-                                                {assignments.map((assignment, index) => {
-                                                    const selectedClass = classes.find((item) => String(item.id) === assignment.school_class_id);
-                                                    return (
-                                                        <div key={index} className="rounded-xl border border-slate-200 p-4">
-                                                            <div className="grid gap-4 md:grid-cols-[220px_1fr]">
-                                                                <label>
-                                                                    <span className="mb-1 block text-xs font-medium text-slate-600">Class</span>
-                                                                    <select value={assignment.school_class_id} onChange={(event) => setAssignments((current) => current.map((item, itemIndex) => itemIndex === index ? { school_class_id: event.target.value, section_ids: [], subject_ids: [] } : item))} className={inputClass}>
-                                                                        <option value="">Select class</option>
-                                                                        {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                                                                    </select>
-                                                                </label>
-                                                                <div>
-                                                                    <span className="mb-1 block text-xs font-medium text-slate-600">Sections</span>
-                                                                    {selectedClass?.sections?.length ? (
-                                                                        <div className="flex flex-wrap gap-2">
-                                                                            {selectedClass.sections.map((section) => {
-                                                                                const checked = assignment.section_ids.includes(String(section.id));
-                                                                                return (
-                                                                                    <label key={section.id} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs ${checked ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600'}`}>
-                                                                                        <input type="checkbox" checked={checked} onChange={(event) => setAssignments((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, section_ids: event.target.checked ? [...item.section_ids, String(section.id)] : item.section_ids.filter((id) => id !== String(section.id)) } : item))} className="accent-blue-700" />
-                                                                                        {section.name}
-                                                                                    </label>
-                                                                                );
-                                                                            })}
-                                                                        </div>
-                                                                    ) : <p className="py-2 text-xs text-slate-400">Select a class to view sections.</p>}
-                                                                </div>
-                                                            </div>
-                                                            <div className="mt-4">
-                                                                <span className="mb-1 block text-xs font-medium text-slate-600">Subjects</span>
-                                                                <div className="flex flex-wrap gap-2">
-                                                                    {subjects.map((subject) => {
-                                                                        const checked = assignment.subject_ids.includes(String(subject.id));
-                                                                        return (
-                                                                            <label key={subject.id} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs ${checked ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600'}`}>
-                                                                                <input type="checkbox" checked={checked} onChange={(event) => setAssignments((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, subject_ids: event.target.checked ? [...item.subject_ids, String(subject.id)] : item.subject_ids.filter((id) => id !== String(subject.id)) } : item))} className="accent-blue-700" />
-                                                                                {subject.name}
-                                                                            </label>
-                                                                        );
-                                                                    })}
-                                                                </div>
-                                                            </div>
-                                                            <div className="mt-3 flex justify-end">
-                                                                <button type="button" onClick={() => setAssignments((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="text-xs font-medium text-rose-600 hover:text-rose-700">Remove assignment</button>
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-                                    </section>
                                 </div>
                             </form>
-                            <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4"><button type="button" onClick={() => setOpen(false)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700">Cancel</button><button type="submit" form="teacher-form" disabled={saving} className="h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Teacher'}</button></div>
+                            <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4"><button type="button" onClick={closeTeacherForm} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700">Cancel</button><button type="submit" form="teacher-form" disabled={saving} className="h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Teacher'}</button></div>
                         </motion.div>
                     </motion.div>
                 )}

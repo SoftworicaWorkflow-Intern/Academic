@@ -293,12 +293,15 @@ class WorkspaceController extends Controller
     {
         $record = Teacher::query()->findOrFail($teacher);
         $validated = $this->validateTeacher($request, $context->id(), $record->getKey());
+        $hasAssignments = array_key_exists('assignments', $validated);
         $assignments = $validated['assignments'] ?? [];
         unset($validated['photo'], $validated['assignments']);
 
         $record->update($validated);
         $this->storeTeacherPhoto($request, $record);
-        $this->syncTeacherAssignments($record, $assignments);
+        if ($hasAssignments) {
+            $this->syncTeacherAssignments($record, $assignments);
+        }
 
         return response()->json(['data' => $record->fresh(['classSubjects.subject:id,name', 'classSubjects.schoolClass:id,name'])]);
     }
@@ -349,7 +352,7 @@ class WorkspaceController extends Controller
             'salary' => ['nullable', 'integer', 'min:0'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
             'photo' => ['nullable', 'image', 'max:2048'],
-            'assignments' => ['nullable', 'array'],
+            'assignments' => ['sometimes', 'nullable', 'array'],
             'assignments.*.school_class_id' => ['required', 'integer'],
             'assignments.*.section_ids' => ['nullable', 'array'],
             'assignments.*.section_ids.*' => ['integer'],

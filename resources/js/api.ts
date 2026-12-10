@@ -14,6 +14,11 @@ export interface AuthUser {
         institution_code: string;
         type: string;
         logo_url: string | null;
+        registration_number?: string | null;
+        email?: string | null;
+        phone?: string | null;
+        address?: string | null;
+        city?: string | null;
     } | null;
 }
 

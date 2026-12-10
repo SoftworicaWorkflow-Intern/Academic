@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\ClassSubject;
 use App\Models\Institution;
+use App\Models\SchoolClass;
+use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Services\ProvisionInstitutionRoles;
@@ -94,6 +97,52 @@ class TeacherManagementTest extends TestCase
             'first_name' => 'Denied',
             'last_name' => 'Teacher',
         ])->assertForbidden();
+    }
+
+    public function test_updating_teacher_without_assignment_data_preserves_existing_assignments(): void
+    {
+        $campus = $this->campus('institution-admin');
+        Sanctum::actingAs($campus['user']);
+        $teacher = Teacher::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'employee_code' => 'TCH-ASSIGNED',
+            'first_name' => 'Sita',
+            'last_name' => 'Shrestha',
+            'status' => 'active',
+        ]);
+        $schoolClass = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 5',
+            'code' => 'G5',
+        ]);
+        $subject = Subject::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Science',
+            'code' => 'SCI',
+        ]);
+        $assignment = ClassSubject::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $schoolClass->id,
+            'subject_id' => $subject->id,
+            'teacher_id' => $teacher->id,
+            'full_marks' => 100,
+            'pass_marks' => 40,
+            'practical_full_marks' => 0,
+            'practical_pass_marks' => 0,
+        ]);
+
+        $this->postJson('/api/institution/teachers/'.$teacher->id, [
+            'first_name' => 'Sita',
+            'last_name' => 'Adhikari',
+            'status' => 'active',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.last_name', 'Adhikari');
+
+        $this->assertDatabaseHas('class_subjects', [
+            'id' => $assignment->id,
+            'teacher_id' => $teacher->id,
+        ]);
     }
 
     public function test_teacher_records_do_not_leak_between_institutions(): void

@@ -20,6 +20,7 @@ import {
     MoreHorizontal,
     Percent,
     Plus,
+    Receipt,
     RefreshCw,
     Search,
     ShieldAlert,
@@ -29,6 +30,8 @@ import {
     X,
 } from 'lucide-react';
 import { api, getErrorMessage } from './api';
+import { StudentBillGenerator } from './finance-modules';
+import { useWorkspaceAuth } from './workspace';
 
 // Types
 export interface FeeCategoryRow {
@@ -149,7 +152,7 @@ const SCHOLARSHIP_CATEGORY_LABELS: Record<string, string> = {
 };
 
 export function FeeManagementPage() {
-    const [activeTab, setActiveTab] = useState<'structures' | 'categories' | 'scholarships' | 'late_fees' | 'payment_methods'>('structures');
+    const [activeTab, setActiveTab] = useState<'structures' | 'categories' | 'scholarships' | 'late_fees' | 'payment_methods' | 'student_bills'>('structures');
     const [rowMenu, setRowMenu] = useState<string | null>(null);
     const [summary, setSummary] = useState<FeeSummary | null>(null);
     const [loadingSummary, setLoadingSummary] = useState(true);
@@ -162,6 +165,8 @@ export function FeeManagementPage() {
     const [classes, setClasses] = useState<DropdownItem[]>([]);
     const [sections, setSections] = useState<DropdownItem[]>([]);
     const [categoriesList, setCategoriesList] = useState<FeeCategoryRow[]>([]);
+    const { user } = useWorkspaceAuth();
+    const canManageStudentBills = user?.permissions.includes('finance.manage') ?? false;
 
     const currency = summary?.currency ?? 'NPR';
 
@@ -860,6 +865,7 @@ export function FeeManagementPage() {
                         { key: 'scholarships', label: 'Discounts & Scholarships', icon: Award },
                         { key: 'late_fees', label: 'Late Fee & Fine Rules', icon: Clock },
                         { key: 'payment_methods', label: 'Payment Configuration', icon: Wallet },
+                        ...(canManageStudentBills ? [{ key: 'student_bills', label: 'Generate Student Bill', icon: Receipt }] : []),
                     ].map((tab) => {
                         const Icon = tab.icon;
                         const isCurrent = activeTab === tab.key;
@@ -881,6 +887,8 @@ export function FeeManagementPage() {
                     })}
                 </nav>
             </div>
+
+            {activeTab === 'student_bills' && canManageStudentBills && <StudentBillGenerator />}
 
             {/* ============================================================== */}
             {/* TAB 1: FEE STRUCTURES                                          */}

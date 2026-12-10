@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\FinanceService;
 use App\Services\InstitutionContext;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,7 @@ class FinanceController extends Controller
             'academicSession:id,name,code',
             'feeCategory:id,name,code',
             'feeStructure:id,name,amount',
+            'items:id,invoice_id,fee_structure_id,fee_category_id,description,amount',
         ]);
 
         $this->applyInvoiceFilters($query, $filters);
@@ -88,6 +90,9 @@ class FinanceController extends Controller
                 'feeCategory:id,name,code',
                 'feeStructure:id,name,amount',
                 'payments:id,institution_id,invoice_id,receipt_number,amount,paid_on,method,transaction_id,status,verified_at',
+                'items:id,invoice_id,fee_structure_id,fee_category_id,description,amount',
+                'items.feeStructure:id,name',
+                'items.feeCategory:id,name',
             ])->findOrFail($invoice),
         ]);
     }
@@ -99,6 +104,83 @@ class FinanceController extends Controller
         abort_unless($actor instanceof User, 401);
 
         return response()->json(['data' => $finance->issueInvoice($validated, $actor)], 201);
+    }
+
+    public function studentBillOptions(int $student): JsonResponse
+    {
+        $studentRecord = Student::query()
+            ->with([
+                'schoolClass:id,name,code',
+                'section:id,name',
+                'academicSession:id,name,code',
+            ])
+            ->findOrFail($student);
+
+        $feeStructures = FeeStructure::query()
+            ->where('is_active', true)
+            ->where(function (Builder $query) use ($studentRecord): void {
+                $query->whereNull('school_class_id')
+                    ->orWhere('school_class_id', $studentRecord->school_class_id);
+            })
+            ->where(function (Builder $query) use ($studentRecord): void {
+                $query->whereNull('section_id')
+                    ->orWhere('section_id', $studentRecord->section_id);
+            })
+            ->where(function (Builder $query) use ($studentRecord): void {
+                $query->whereNull('academic_session_id')
+                    ->orWhere('academic_session_id', $studentRecord->academic_session_id);
+            })
+            ->with('category:id,name')
+            ->orderBy('name')
+            ->get(['id', 'fee_category_id', 'academic_session_id', 'school_class_id', 'section_id', 'name', 'amount']);
+
+        $pendingInvoices = $studentRecord->invoices()
+            ->where('status', '!=', 'cancelled')
+            ->whereColumn('paid_amount', '<', 'amount')
+            ->orderBy('due_on')
+            ->get(['id', 'number', 'description', 'amount', 'paid_amount', 'due_on', 'status']);
+
+        return response()->json([
+            'data' => [
+                'student' => [
+                    'id' => $studentRecord->getKey(),
+                    'first_name' => $studentRecord->first_name,
+                    'last_name' => $studentRecord->last_name,
+                    'admission_number' => $studentRecord->admission_number,
+                    'phone' => $studentRecord->phone,
+                    'email' => $studentRecord->email,
+                    'school_class' => $studentRecord->schoolClass,
+                    'section' => $studentRecord->section,
+                    'academic_session' => $studentRecord->academicSession,
+                ],
+                'fee_structures' => $feeStructures,
+                'pending_invoices' => $pendingInvoices,
+                'pending_balance' => $pendingInvoices->sum(fn (Invoice $invoice): int => $invoice->balance_due),
+            ],
+        ]);
+    }
+
+    public function storeStudentBill(Request $request, FinanceService $finance, InstitutionContext $context): JsonResponse
+    {
+        $institutionId = $context->current()->getKey();
+        $validated = $request->validate([
+            'student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('institution_id', $institutionId)],
+            'fee_structure_ids' => ['required', 'array', 'min:1', 'max:30'],
+            'fee_structure_ids.*' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('fee_structures', 'id')
+                    ->where('institution_id', $institutionId)
+                    ->where('is_active', true),
+            ],
+            'issued_on' => ['required', 'date'],
+            'due_on' => ['required', 'date', 'after_or_equal:issued_on'],
+        ]);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+
+        return response()->json(['data' => $finance->issueStudentBill($validated, $actor)], 201);
     }
 
     public function updateInvoice(Request $request, int $invoice, FinanceService $finance, InstitutionContext $context): JsonResponse
@@ -173,20 +255,28 @@ class FinanceController extends Controller
             return response()->json(['data' => []]);
         }
 
+        $searchTerms = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [$search];
+
         $studentQuery = Student::query()
             ->with([
                 'schoolClass:id,name,code',
-                'invoices' => function (Builder $query): void {
+                'invoices' => function (HasMany $query): void {
                     $query->where('status', '!=', 'cancelled')
                         ->whereColumn('paid_amount', '<', 'amount')
                         ->with(['feeStructure:id,name', 'feeCategory:id,name', 'schoolClass:id,name'])
                         ->orderBy('due_on');
                 },
             ])
-            ->where(function (Builder $query) use ($search): void {
-                $query->where('first_name', 'like', "%{$search}%")
-                    ->orWhere('last_name', 'like', "%{$search}%")
-                    ->orWhere('admission_number', 'like', "%{$search}%");
+            ->where(function (Builder $query) use ($search, $searchTerms): void {
+                $query->where('admission_number', 'like', "%{$search}%")
+                    ->orWhere(function (Builder $nameQuery) use ($searchTerms): void {
+                        foreach ($searchTerms as $term) {
+                            $nameQuery->where(function (Builder $termQuery) use ($term): void {
+                                $termQuery->where('first_name', 'like', "%{$term}%")
+                                    ->orWhere('last_name', 'like', "%{$term}%");
+                            });
+                        }
+                    });
             })
             ->orderBy('last_name')
             ->orderBy('first_name')
@@ -640,6 +730,21 @@ class FinanceController extends Controller
             'discount_amount' => $partial ? ['sometimes', 'integer', 'min:0'] : ['nullable', 'integer', 'min:0'],
             'late_fee_amount' => $partial ? ['sometimes', 'integer', 'min:0'] : ['nullable', 'integer', 'min:0'],
             'description' => [...$optional, 'string', 'max:255'],
+            ...($partial ? [
+                'items' => ['sometimes', 'array', 'min:1', 'max:30'],
+                'items.*.description' => ['required_with:items', 'string', 'max:255'],
+                'items.*.amount' => ['required_with:items', 'integer', 'min:1'],
+                'items.*.fee_structure_id' => [
+                    'nullable',
+                    'integer',
+                    Rule::exists('fee_structures', 'id')->where('institution_id', $institutionId),
+                ],
+                'items.*.fee_category_id' => [
+                    'nullable',
+                    'integer',
+                    Rule::exists('fee_categories', 'id')->where('institution_id', $institutionId),
+                ],
+            ] : []),
         ];
     }
 

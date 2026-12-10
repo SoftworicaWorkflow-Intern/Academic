@@ -242,6 +242,7 @@ function App() {
                         <Route path="/students" element={<StudentsPage />} />
                         <Route path="/students/create" element={<StudentsPage />} />
                         <Route path="/teachers" element={<TeachersPage />} />
+                        <Route path="/teachers/create" element={<TeachersPage />} />
                         <Route path="/staff" element={<StaffPage />} />
                         <Route path="/staff-activity" element={<StaffActivityPage />} />
                         <Route path="/academics" element={<AcademicSessionsPage />} />

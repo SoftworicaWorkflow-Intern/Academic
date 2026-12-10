@@ -1,6 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { MoreHorizontal, UserPlus, X } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { api, getErrorMessage, getWorkspaceUser } from './api';
 
 interface StudentRecord {
@@ -68,7 +69,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function StudentsPage() {
-    const canManageStudents = getWorkspaceUser()?.permissions.includes('students.manage') ?? false;
+    const permissions = getWorkspaceUser()?.permissions ?? [];
+    const canManageStudents = permissions.includes('students.manage');
+    const canCreateStudents = permissions.includes('students.create') || canManageStudents;
+    const location = useLocation();
+    const navigate = useNavigate();
     const [page, setPage] = useState<PagePayload | null>(null);
     const [search, setSearch] = useState('');
     const [debounced, setDebounced] = useState('');
@@ -84,6 +89,20 @@ export function StudentsPage() {
     const [classes, setClasses] = useState<Array<{ id: number; name: string; sections?: Array<{ id: number; name: string }> }>>([]);
     const [sessions, setSessions] = useState<Array<{ id: number; name: string }>>([]);
     const [menu, setMenu] = useState<number | null>(null);
+
+    useEffect(() => {
+        if (location.pathname === '/students/create' && canCreateStudents) {
+            setEditing(null);
+            setOpen(true);
+        }
+    }, [location.pathname, canCreateStudents]);
+
+    function closeStudentForm() {
+        setOpen(false);
+        if (location.pathname === '/students/create') {
+            navigate('/students');
+        }
+    }
 
     useEffect(() => {
         const timer = window.setTimeout(() => setDebounced(search), 300);
@@ -131,7 +150,7 @@ export function StudentsPage() {
                     <p className="mt-1 text-sm text-slate-500">Manage and view all registered students.</p>
                     <p className="mt-1 text-sm font-medium text-slate-700">{page?.total ?? 0} registered</p>
                 </div>
-                {canManageStudents && <button type="button" onClick={() => { setEditing(null); setOpen(true); }} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">
+                {canCreateStudents && <button type="button" onClick={() => navigate('/students/create')} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">
                     <UserPlus className="size-4" /> Register Student
                 </button>}
             </div>
@@ -240,8 +259,8 @@ export function StudentsPage() {
                         student={editing}
                         classes={classes}
                         sessions={sessions}
-                        onClose={() => setOpen(false)}
-                        onSaved={(message) => { setOpen(false); setToast(message); }}
+                        onClose={closeStudentForm}
+                        onSaved={(message) => { closeStudentForm(); setToast(message); }}
                     />
                 )}
             </AnimatePresence>

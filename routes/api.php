@@ -254,6 +254,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 Route::get('/payment-methods', [FeeController::class, 'paymentMethods']);
                 Route::get('/finance/lookups', [FinanceController::class, 'lookups']);
                 Route::get('/finance/students', [FinanceController::class, 'students']);
+                Route::get('/finance/students/{student}/bill-options', [FinanceController::class, 'studentBillOptions'])->whereNumber('student');
                 Route::get('/outstanding-fees', [FinanceController::class, 'outstanding']);
                 Route::post('/outstanding-fees/{invoice}/reminders', [FinanceController::class, 'sendReminder'])->whereNumber('invoice');
             });
@@ -300,6 +301,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
                 Route::post('/fee-plans', [AcademicRecordController::class, 'storeFeePlan']);
                 Route::post('/invoices', [FinanceController::class, 'storeInvoice']);
+                Route::post('/student-bills', [FinanceController::class, 'storeStudentBill']);
                 Route::patch('/invoices/{invoice}', [FinanceController::class, 'updateInvoice'])->whereNumber('invoice');
                 Route::post('/invoices/{invoice}/cancel', [FinanceController::class, 'cancelInvoice'])->whereNumber('invoice');
                 Route::get('/ledger', [WorkspaceController::class, 'ledger']);

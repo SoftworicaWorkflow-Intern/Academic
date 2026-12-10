@@ -39,7 +39,7 @@ import {
 } from 'recharts';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { api, getErrorMessage } from './api';
+import { api, getErrorMessage, type AuthUser } from './api';
 import { useWorkspaceAuth } from './workspace';
 
 interface PageResult<T> {
@@ -61,6 +61,42 @@ interface StudentOption {
     class?: string | null;
 }
 
+interface BillFeeStructure {
+    id: number;
+    name: string;
+    amount: number;
+    fee_category_id: number | null;
+    school_class_id: number | null;
+    section_id: number | null;
+    academic_session_id: number | null;
+    category?: { id: number; name: string } | null;
+}
+
+interface StudentBillOptions {
+    student: {
+        id: number;
+        first_name: string;
+        last_name: string;
+        admission_number: string;
+        phone: string | null;
+        email: string | null;
+        school_class: { id: number; name: string; code?: string | null } | null;
+        section: { id: number; name: string } | null;
+        academic_session: { id: number; name: string; code?: string | null } | null;
+    };
+    fee_structures: BillFeeStructure[];
+    pending_invoices: Array<{
+        id: number;
+        number: string;
+        description: string | null;
+        amount: number;
+        paid_amount: number;
+        balance_due: number;
+        due_on: string;
+    }>;
+    pending_balance: number;
+}
+
 interface FinanceLookups {
     classes: Array<{ id: number; name: string; code?: string | null }>;
     academic_sessions: Array<{ id: number; name: string; code?: string | null; is_current?: boolean }>;
@@ -77,6 +113,14 @@ interface FinanceLookups {
         academic_session?: { id: number; name: string } | null;
     }>;
     payment_methods: Array<{ id: number; name: string; code: string; instructions?: string | null; enabled?: boolean; is_active?: boolean }>;
+}
+
+interface InvoiceItemRow {
+    id?: number;
+    fee_structure_id: number | null;
+    fee_category_id: number | null;
+    description: string;
+    amount: number;
 }
 
 interface InvoiceRow {
@@ -105,6 +149,7 @@ interface InvoiceRow {
     academic_session?: { id: number; name: string } | null;
     fee_category?: { id: number; name: string } | null;
     fee_structure?: { id: number; name: string } | null;
+    items?: InvoiceItemRow[];
     payments?: PaymentRow[];
 }
 
@@ -135,6 +180,13 @@ const chartColors = ['#2563eb', '#14b8a6', '#f59e0b', '#8b5cf6', '#f43f5e', '#0e
 
 function todayString(): string {
     const date = new Date();
+    const offset = date.getTimezoneOffset();
+    return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 10);
+}
+
+function dateAfterDays(days: number): string {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
     const offset = date.getTimezoneOffset();
     return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 10);
 }
@@ -324,6 +376,13 @@ function InvoiceForm({ invoice, lookups, onClose, onSaved }: {
     const [sessionId, setSessionId] = useState(String(invoice?.academic_session?.id ?? ''));
     const [categoryId, setCategoryId] = useState(String(invoice?.fee_category?.id ?? ''));
     const [description, setDescription] = useState(invoice?.description ?? '');
+    const [invoiceItems, setInvoiceItems] = useState((invoice?.items ?? []).map((item) => ({
+        fee_structure_id: item.fee_structure_id,
+        fee_category_id: item.fee_category_id,
+        description: item.description,
+        amount: String(item.amount),
+    })));
+    const [newFeeStructureId, setNewFeeStructureId] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
@@ -335,7 +394,7 @@ function InvoiceForm({ invoice, lookups, onClose, onSaved }: {
         let active = true;
         const timer = window.setTimeout(() => {
             api.get<{ data: StudentOption[] }>('/api/institution/finance/students', {
-                params: { search: studentSearch, include_all: true },
+                params: { search: studentSearch, include_all: 1 },
             })
                 .then(({ data }) => {
                     if (active) {
@@ -377,18 +436,25 @@ function InvoiceForm({ invoice, lookups, onClose, onSaved }: {
         }
         setSaving(true);
         setError(null);
+        const itemSubtotal = invoiceItems.reduce((sum, item) => sum + Number(item.amount || 0), 0);
         const payload = {
             student_id: studentId,
             fee_structure_id: structureId ? Number(structureId) : null,
             fee_category_id: categoryId ? Number(categoryId) : null,
             school_class_id: classId ? Number(classId) : null,
             academic_session_id: sessionId ? Number(sessionId) : null,
-            amount: Number(amount),
+            amount: invoiceItems.length ? itemSubtotal : Number(amount),
             discount_amount: Number(discount || 0),
             late_fee_amount: Number(lateFee || 0),
             issued_on: issuedOn,
             due_on: dueOn,
             description: description || null,
+            ...(invoiceItems.length > 0 ? {
+                items: invoiceItems.map((item) => ({
+                    ...item,
+                    amount: Number(item.amount),
+                })),
+            } : {}),
         };
 
         try {
@@ -405,7 +471,9 @@ function InvoiceForm({ invoice, lookups, onClose, onSaved }: {
         }
     }
 
-    const total = Number(amount || 0) - Number(discount || 0) + Number(lateFee || 0);
+    const itemSubtotal = invoiceItems.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const subtotal = invoiceItems.length ? itemSubtotal : Number(amount || 0);
+    const total = subtotal - Number(discount || 0) + Number(lateFee || 0);
 
     return (
         <Modal title={invoice ? `Edit invoice ${invoice.number}` : 'Create student invoice'} onClose={onClose} wide>
@@ -438,7 +506,97 @@ function InvoiceForm({ invoice, lookups, onClose, onSaved }: {
                             </>
                         )}
                     </div>
-                    <div>
+                    {invoiceItems.length > 0 && (
+                        <div className="space-y-3 md:col-span-2">
+                            <div>
+                                <h3 className="text-sm font-semibold text-slate-800">Bill items</h3>
+                                <p className="text-xs text-slate-500">Update the fee types and amounts on this bill.</p>
+                            </div>
+                            {invoiceItems.map((item, index) => (
+                                <div key={`${item.fee_structure_id ?? 'custom'}-${index}`} className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[minmax(0,1fr)_150px_auto]">
+                                    <div>
+                                        <label className="mb-1 block text-xs font-medium text-slate-500">Fee type</label>
+                                        <select
+                                            value={item.fee_structure_id ?? ''}
+                                            onChange={(event) => {
+                                                const selectedStructure = lookups?.fee_structures.find((structure) => String(structure.id) === event.target.value);
+                                                setInvoiceItems((current) => current.map((row, rowIndex) => rowIndex === index ? {
+                                                    ...row,
+                                                    fee_structure_id: selectedStructure?.id ?? null,
+                                                    fee_category_id: selectedStructure?.fee_category_id ?? null,
+                                                    description: selectedStructure?.name ?? row.description,
+                                                    amount: selectedStructure ? String(selectedStructure.amount) : row.amount,
+                                                } : row));
+                                            }}
+                                            className={fieldClass}
+                                        >
+                                            <option value="">Custom fee</option>
+                                            {item.fee_structure_id && !lookups?.fee_structures.some((structure) => structure.id === item.fee_structure_id) && (
+                                                <option value={item.fee_structure_id}>{item.description}</option>
+                                            )}
+                                            {lookups?.fee_structures.map((structure) => (
+                                                <option key={structure.id} value={structure.id}>{structure.name}</option>
+                                            ))}
+                                        </select>
+                                        <input
+                                            value={item.description}
+                                            onChange={(event) => setInvoiceItems((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, description: event.target.value } : row))}
+                                            maxLength={255}
+                                            aria-label={`Description for bill item ${index + 1}`}
+                                            className={`${fieldClass} mt-2`}
+                                        />
+                                    </div>
+                                    <label className="block">
+                                        <span className="mb-1 block text-xs font-medium text-slate-500">Amount</span>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            step="1"
+                                            required
+                                            value={item.amount}
+                                            onChange={(event) => setInvoiceItems((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, amount: event.target.value } : row))}
+                                            className={fieldClass}
+                                        />
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => setInvoiceItems((current) => current.filter((_, rowIndex) => rowIndex !== index))}
+                                        disabled={invoiceItems.length <= 1}
+                                        className="mt-5 rounded-lg px-3 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-40"
+                                        aria-label={`Remove bill item ${index + 1}`}
+                                    >
+                                        Remove
+                                    </button>
+                                </div>
+                            ))}
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                                <select value={newFeeStructureId} onChange={(event) => setNewFeeStructureId(event.target.value)} className={fieldClass}>
+                                    <option value="">Add a fee type</option>
+                                    {lookups?.fee_structures.map((structure) => <option key={structure.id} value={structure.id}>{structure.name} · {money(structure.amount)}</option>)}
+                                </select>
+                                <button
+                                    type="button"
+                                    disabled={!newFeeStructureId || invoiceItems.length >= 30}
+                                    onClick={() => {
+                                        const selectedStructure = lookups?.fee_structures.find((structure) => String(structure.id) === newFeeStructureId);
+                                        if (selectedStructure) {
+                                            setInvoiceItems((current) => [...current, {
+                                                fee_structure_id: selectedStructure.id,
+                                                fee_category_id: selectedStructure.fee_category_id,
+                                                description: selectedStructure.name,
+                                                amount: String(selectedStructure.amount),
+                                            }]);
+                                            setNewFeeStructureId('');
+                                        }
+                                    }}
+                                    className={softButtonClass}
+                                >
+                                    <Plus className="size-4" /> Add item
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                    {invoiceItems.length === 0 && <div>
                         <label className="mb-1.5 block text-sm font-medium text-slate-700">Fee structure</label>
                         <select value={structureId} onChange={(event) => chooseStructure(event.target.value)} className={fieldClass}>
                             <option value="">Custom invoice</option>
@@ -446,14 +604,14 @@ function InvoiceForm({ invoice, lookups, onClose, onSaved }: {
                                 <option key={structure.id} value={structure.id}>{structure.name} · {money(structure.amount)}</option>
                             ))}
                         </select>
-                    </div>
-                    <div>
+                    </div>}
+                    {invoiceItems.length === 0 && <div>
                         <label className="mb-1.5 block text-sm font-medium text-slate-700">Fee category</label>
                         <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={fieldClass}>
                             <option value="">Not specified</option>
                             {lookups?.fee_categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                         </select>
-                    </div>
+                    </div>}
                     <div>
                         <label className="mb-1.5 block text-sm font-medium text-slate-700">Class</label>
                         <select value={classId} onChange={(event) => setClassId(event.target.value)} className={fieldClass}>
@@ -468,10 +626,10 @@ function InvoiceForm({ invoice, lookups, onClose, onSaved }: {
                             {lookups?.academic_sessions.map((item) => <option key={item.id} value={item.id}>{item.name}{item.is_current ? ' · Current' : ''}</option>)}
                         </select>
                     </div>
-                    <div>
+                    {invoiceItems.length === 0 && <div>
                         <label className="mb-1.5 block text-sm font-medium text-slate-700">Subtotal</label>
                         <input type="number" min="1" step="1" required value={amount} onChange={(event) => setAmount(event.target.value)} className={fieldClass} />
-                    </div>
+                    </div>}
                     <div>
                         <label className="mb-1.5 block text-sm font-medium text-slate-700">Discount</label>
                         <input type="number" min="0" step="1" value={discount} onChange={(event) => setDiscount(event.target.value)} className={fieldClass} />
@@ -507,9 +665,271 @@ function InvoiceForm({ invoice, lookups, onClose, onSaved }: {
     );
 }
 
-function InvoiceDocument({ invoice, currency }: { invoice: InvoiceRow; currency: string }) {
+export function StudentBillGenerator() {
+    const [search, setSearch] = useState('');
+    const [students, setStudents] = useState<StudentOption[]>([]);
+    const [student, setStudent] = useState<StudentOption | null>(null);
+    const [options, setOptions] = useState<StudentBillOptions | null>(null);
+    const [selectedStructureIds, setSelectedStructureIds] = useState<number[]>([]);
+    const [issuedOn, setIssuedOn] = useState(todayString());
+    const [dueOn, setDueOn] = useState(dateAfterDays(14));
+    const [loadingSearch, setLoadingSearch] = useState(false);
+    const [loadingOptions, setLoadingOptions] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [createdBill, setCreatedBill] = useState<InvoiceRow | null>(null);
+
+    useEffect(() => {
+        if (search.trim().length < 2 || student !== null) {
+            setStudents([]);
+            return;
+        }
+
+        setStudents([]);
+        let active = true;
+        const timer = window.setTimeout(() => {
+            setLoadingSearch(true);
+            api.get<{ data: StudentOption[] }>('/api/institution/finance/students', {
+                params: { search, include_all: 1 },
+            })
+                .then(({ data }) => {
+                    if (active) {
+                        setStudents(data.data);
+                    }
+                })
+                .catch((reason: unknown) => {
+                    if (active) {
+                        setError(getErrorMessage(reason, 'Unable to search students.'));
+                    }
+                })
+                .finally(() => {
+                    if (active) {
+                        setLoadingSearch(false);
+                    }
+                });
+        }, 250);
+
+        return () => {
+            active = false;
+            window.clearTimeout(timer);
+        };
+    }, [search, student]);
+
+    async function selectStudent(selectedStudent: StudentOption) {
+        setStudent(selectedStudent);
+        setSearch(selectedStudent.name);
+        setOptions(null);
+        setSelectedStructureIds([]);
+        setCreatedBill(null);
+        setLoadingOptions(true);
+        setError(null);
+
+        try {
+            const { data } = await api.get<{ data: StudentBillOptions }>(`/api/institution/finance/students/${selectedStudent.id}/bill-options`);
+            setOptions(data.data);
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to load student and fee details.'));
+        } finally {
+            setLoadingOptions(false);
+        }
+    }
+
+    const selectedTotal = options?.fee_structures
+        .filter((structure) => selectedStructureIds.includes(structure.id))
+        .reduce((sum, structure) => sum + structure.amount, 0) ?? 0;
+    const pendingBalance = options?.pending_balance ?? 0;
+
+    async function issueBill(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!student || selectedStructureIds.length === 0) {
+            setError('Choose a student and at least one fee type.');
+            return;
+        }
+
+        setSaving(true);
+        setError(null);
+        try {
+            const { data } = await api.post<{ data: InvoiceRow }>('/api/institution/student-bills', {
+                student_id: student.id,
+                fee_structure_ids: selectedStructureIds,
+                issued_on: issuedOn,
+                due_on: dueOn,
+            });
+            setCreatedBill(data.data);
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to generate the student bill.'));
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    return (
+        <section className="space-y-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                    <h2 className="text-lg font-semibold text-slate-900">Generate student bill</h2>
+                    <p className="mt-1 text-sm text-slate-500">Select a student and applicable fee types. Amounts are read from the institution’s active fee structures.</p>
+                </div>
+                <Link to="/invoices" className={softButtonClass}><Receipt className="size-4" /> View and track bills</Link>
+            </div>
+
+            {error && <Notice tone="error">{error}</Notice>}
+            {createdBill && (
+                <Notice tone="success">
+                    Bill <strong>{createdBill.number}</strong> was issued for {money(createdBill.amount)}.
+                    {' '}It is saved with the invoice ledger and can be viewed, edited, printed, or tracked from <Link to="/invoices" className="font-semibold underline">Invoices</Link>.
+                </Notice>
+            )}
+
+            <form onSubmit={issueBill} className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)]">
+                <div className="space-y-5">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="mb-4">
+                            <h3 className="font-semibold text-slate-900">Student details</h3>
+                            <p className="mt-1 text-sm text-slate-500">Search by name or admission number.</p>
+                        </div>
+                        {student ? (
+                            <div className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <p className="font-semibold text-blue-950">{options?.student.first_name ?? student.name.split(' ')[0]} {options?.student.last_name ?? student.name.split(' ').slice(1).join(' ')}</p>
+                                    <p className="text-sm text-blue-800">Admission #{options?.student.admission_number ?? student.admission_number}</p>
+                                    {options && <p className="mt-1 text-xs text-blue-700">
+                                        {[options.student.school_class?.name, options.student.section?.name ? `Section ${options.student.section.name}` : null, options.student.academic_session?.name].filter(Boolean).join(' · ') || 'Class and academic year not assigned'}
+                                    </p>}
+                                    {options?.student.phone && <p className="mt-1 text-xs text-blue-700">{options.student.phone}{options.student.email ? ` · ${options.student.email}` : ''}</p>}
+                                </div>
+                                <button type="button" disabled={loadingOptions} onClick={() => { setStudent(null); setOptions(null); setSearch(''); setSelectedStructureIds([]); setCreatedBill(null); }} className="text-sm font-semibold text-blue-700 disabled:opacity-50">Change student</button>
+                            </div>
+                        ) : (
+                            <div className="relative">
+                                <Search className="pointer-events-none absolute left-3 top-3 size-4 text-slate-400" />
+                                <input value={search} onChange={(event) => setSearch(event.target.value)} className={`${fieldClass} pl-9`} placeholder="Search name or admission number" />
+                                {loadingSearch && <span className="mt-2 block text-xs text-slate-500">Searching students…</span>}
+                                {students.length > 0 && (
+                                    <div className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                                        {students.map((option) => (
+                                            <button key={option.id} type="button" onClick={() => void selectStudent(option)} className="flex w-full items-center justify-between border-b border-slate-100 px-3 py-3 text-left last:border-0 hover:bg-blue-50">
+                                                <span>
+                                                    <span className="block text-sm font-medium text-slate-800">{option.name}</span>
+                                                    <span className="text-xs text-slate-500">{option.class ?? 'Class unassigned'}</span>
+                                                </span>
+                                                <span className="text-xs text-slate-500">{option.admission_number}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                                {!loadingSearch && search.trim().length >= 2 && students.length === 0 && <p className="mt-2 text-xs text-slate-500">No matching students found.</p>}
+                            </div>
+                        )}
+                        {loadingOptions && <div className="mt-4"><LoadingPanel label="Loading student fees…" /></div>}
+                    </div>
+
+                    {options && (
+                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                            <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                                <div>
+                                    <h3 className="font-semibold text-slate-900">Choose fee types</h3>
+                                    <p className="text-sm text-slate-500">Only active fees applicable to this student are listed.</p>
+                                </div>
+                                <span className="text-xs text-slate-500">{selectedStructureIds.length} selected</span>
+                            </div>
+                            {options.fee_structures.length > 0 ? (
+                                <div className="space-y-2">
+                                    {options.fee_structures.map((structure) => {
+                                        const selected = selectedStructureIds.includes(structure.id);
+                                        return (
+                                            <label key={structure.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${selected ? 'border-blue-300 bg-blue-50' : 'border-slate-200 hover:border-blue-200 hover:bg-slate-50'}`}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selected}
+                                                    disabled={!selected && selectedStructureIds.length >= 30}
+                                                    onChange={() => setSelectedStructureIds((current) => selected
+                                                        ? current.filter((id) => id !== structure.id)
+                                                        : [...current, structure.id])}
+                                                    className="mt-1 size-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                                                />
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="flex flex-wrap items-center justify-between gap-2">
+                                                        <span className="font-medium text-slate-900">{structure.name}</span>
+                                                        <span className="font-semibold text-slate-900">{money(structure.amount)}</span>
+                                                    </span>
+                                                    <span className="mt-0.5 block text-xs text-slate-500">{structure.category?.name ?? 'General fee'}</span>
+                                                </span>
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <EmptyState title="No applicable fee types" detail="Check the active fee structures for this student's class, section, and academic year." />
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                <aside className="space-y-4">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <h3 className="font-semibold text-slate-900">Bill dates</h3>
+                        <div className="mt-4 space-y-3">
+                            <label className="block">
+                                <span className="mb-1.5 block text-sm font-medium text-slate-700">Issue date</span>
+                                <input type="date" required value={issuedOn} onChange={(event) => setIssuedOn(event.target.value)} className={fieldClass} />
+                            </label>
+                            <label className="block">
+                                <span className="mb-1.5 block text-sm font-medium text-slate-700">Due date</span>
+                                <input type="date" required min={issuedOn} value={dueOn} onChange={(event) => setDueOn(event.target.value)} className={fieldClass} />
+                            </label>
+                        </div>
+                    </div>
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <h3 className="font-semibold text-slate-900">Bill summary</h3>
+                        <dl className="mt-4 space-y-3 text-sm">
+                            <div className="flex justify-between gap-3 text-slate-600"><dt>Selected fee types</dt><dd>{money(selectedTotal)}</dd></div>
+                            <div className="flex justify-between gap-3 text-slate-600"><dt>Existing pending dues</dt><dd>{money(pendingBalance)}</dd></div>
+                            <div className="flex justify-between gap-3 border-t border-slate-100 pt-3 font-semibold text-slate-900"><dt>Projected outstanding</dt><dd>{money(pendingBalance + selectedTotal)}</dd></div>
+                        </dl>
+                        <p className="mt-3 text-xs leading-5 text-slate-500">Existing unpaid bills are shown separately and are not duplicated in this new bill.</p>
+                        <button type="submit" disabled={!student || selectedStructureIds.length === 0 || saving || loadingOptions} className={`${buttonClass} mt-5 w-full`}>
+                            {saving ? 'Generating bill…' : <><Receipt className="size-4" /> Generate student bill</>}
+                        </button>
+                    </div>
+                    {options?.pending_invoices.length ? (
+                        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5">
+                            <h3 className="font-semibold text-amber-950">Pending invoices</h3>
+                            <div className="mt-3 divide-y divide-amber-200/70">
+                                {options.pending_invoices.map((invoice) => (
+                                    <div key={invoice.id} className="flex justify-between gap-3 py-2 text-sm">
+                                        <span><span className="block font-medium text-amber-950">{invoice.number}</span><span className="text-xs text-amber-800">Due {invoice.due_on}</span></span>
+                                        <span className="font-semibold text-amber-950">{money(invoice.balance_due)}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ) : null}
+                </aside>
+            </form>
+        </section>
+    );
+}
+
+function InvoiceDocument({ invoice, currency, institution }: {
+    invoice: InvoiceRow;
+    currency: string;
+    institution: AuthUser['institution'];
+}) {
     return (
         <article className="mx-auto max-w-3xl bg-white p-8 text-slate-900">
+            {institution && (
+                <div className="mb-6 flex items-center gap-4 border-b border-slate-200 pb-5">
+                    {institution.logo_url && <img src={institution.logo_url} alt={`${institution.name} logo`} className="size-14 rounded-lg object-contain" />}
+                    <div>
+                        <h2 className="text-lg font-bold">{institution.name}</h2>
+                        <p className="text-xs text-slate-500">{institution.institution_code}</p>
+                        {(institution.address || institution.city) && <p className="mt-1 text-xs text-slate-600">{[institution.address, institution.city].filter(Boolean).join(', ')}</p>}
+                        {(institution.phone || institution.email) && <p className="text-xs text-slate-600">{[institution.phone, institution.email].filter(Boolean).join(' · ')}</p>}
+                        {institution.registration_number && <p className="text-xs text-slate-500">Registration {institution.registration_number}</p>}
+                    </div>
+                </div>
+            )}
             <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
                 <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Student fee invoice</p>
@@ -523,7 +943,13 @@ function InvoiceDocument({ invoice, currency }: { invoice: InvoiceRow; currency:
                 <div><p className="text-xs uppercase tracking-wide text-slate-500">Class / academic year</p><p className="mt-1 font-semibold">{invoice.school_class?.name ?? '—'}</p><p className="text-sm text-slate-600">{invoice.academic_session?.name ?? '—'}</p></div>
             </div>
             <div className="border-y border-slate-200 py-4">
-                <div className="flex justify-between py-2 text-sm"><span>{invoice.description || invoice.fee_category?.name || 'Fee subtotal'}</span><span>{money(invoice.base_amount || invoice.amount, currency)}</span></div>
+                {invoice.items?.length ? invoice.items.map((item) => (
+                    <div key={item.id ?? `${item.fee_structure_id}-${item.description}`} className="flex justify-between gap-4 py-2 text-sm">
+                        <span>{item.description}</span><span>{money(item.amount, currency)}</span>
+                    </div>
+                )) : (
+                    <div className="flex justify-between py-2 text-sm"><span>{invoice.description || invoice.fee_category?.name || 'Fee subtotal'}</span><span>{money(invoice.base_amount || invoice.amount, currency)}</span></div>
+                )}
                 {invoice.discount_amount > 0 && <div className="flex justify-between py-2 text-sm text-emerald-700"><span>Discount</span><span>−{money(invoice.discount_amount, currency)}</span></div>}
                 {invoice.late_fee_amount > 0 && <div className="flex justify-between py-2 text-sm"><span>Late fee</span><span>{money(invoice.late_fee_amount, currency)}</span></div>}
                 <div className="mt-2 flex justify-between border-t border-slate-100 pt-4 font-semibold"><span>Total invoice amount</span><span>{money(invoice.amount, currency)}</span></div>
@@ -662,7 +1088,7 @@ export function InvoicesPage() {
                                     <tbody className="divide-y divide-slate-100">
                                         {result.data.map((invoice) => (
                                             <tr key={invoice.id} className="transition hover:bg-slate-50/80">
-                                                <td className="px-4 py-3.5"><p className="font-semibold text-slate-900">{invoice.number}</p><p className="mt-0.5 text-slate-500">{invoice.student?.first_name} {invoice.student?.last_name} · {invoice.student?.admission_number}</p><p className="text-xs text-slate-400">{invoice.fee_category?.name ?? invoice.description ?? 'Student fees'}</p></td>
+                                                <td className="px-4 py-3.5"><p className="font-semibold text-slate-900">{invoice.number}</p><p className="mt-0.5 text-slate-500">{invoice.student?.first_name} {invoice.student?.last_name} · {invoice.student?.admission_number}</p><p className="max-w-xs truncate text-xs text-slate-400">{invoice.items?.map((item) => item.description).join(', ') || invoice.fee_category?.name || invoice.description || 'Student fees'}</p></td>
                                                 <td className="px-4 py-3.5"><p className="text-slate-800">{invoice.school_class?.name ?? '—'}</p><p className="text-xs text-slate-500">{invoice.academic_session?.name ?? '—'}</p></td>
                                                 <td className="px-4 py-3.5 font-semibold text-slate-900">{money(invoice.amount)}</td>
                                                 <td className="px-4 py-3.5"><p className="text-slate-700">{money(invoice.paid_amount)} paid</p><p className="text-xs font-semibold text-amber-700">{money(invoice.balance_due)} due</p></td>
@@ -695,7 +1121,7 @@ export function InvoicesPage() {
             </section>
             {editing !== undefined && <InvoiceForm invoice={editing} lookups={lookups} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); setNotice(editing ? 'Invoice updated and ledger adjusted.' : 'Invoice issued successfully.'); setReload((value) => value + 1); }} />}
             {detail && <Modal title={`Invoice details · ${detail.number}`} onClose={() => setDetail(null)} wide>
-                <InvoiceDocument invoice={detail} currency="NPR" />
+                <InvoiceDocument invoice={detail} currency="NPR" institution={user?.institution ?? null} />
                 {detail.payments && detail.payments.length > 0 && <div className="mt-4 border-t border-slate-100 pt-4"><h3 className="mb-2 text-sm font-semibold text-slate-800">Payment history</h3>{detail.payments.map((payment) => <div key={payment.id} className="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0"><span>{payment.receipt_number} · {payment.method} · {payment.paid_on}</span><span>{money(payment.amount)}</span></div>)}</div>}
                 <div className="mt-4 flex justify-end"><button type="button" onClick={() => { setDetail(null); setPrinting(detail); }} className={softButtonClass}><Printer className="size-4" /> Print / Save PDF</button></div>
             </Modal>}
@@ -705,7 +1131,7 @@ export function InvoicesPage() {
                 <textarea value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} className="min-h-24 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100" maxLength={255} required />
                 <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => setCancelTarget(null)} className={softButtonClass}>Keep invoice</button><button type="button" onClick={() => void cancelInvoice()} disabled={!cancelReason.trim()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50">Cancel invoice</button></div>
             </Modal>}
-            {printing && <div className="hidden print:block"><InvoiceDocument invoice={printing} currency="NPR" /></div>}
+            {printing && <div className="hidden print:block"><InvoiceDocument invoice={printing} currency="NPR" institution={user?.institution ?? null} /></div>}
         </>
     );
 }

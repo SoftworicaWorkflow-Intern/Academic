@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Expense;
 use App\Models\FeeStructure;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Models\LedgerAccount;
@@ -19,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 class FinanceService
 {
     /**
-     * @param  array{student_id: int, amount: int, issued_on: string, due_on: string, fee_structure_id?: ?int, fee_category_id?: ?int, school_class_id?: ?int, academic_session_id?: ?int, discount_amount?: int, late_fee_amount?: int, description?: ?string}  $data
+     * @param  array{student_id: int, amount: int, issued_on: string, due_on: string, fee_structure_id?: ?int, fee_category_id?: ?int, school_class_id?: ?int, academic_session_id?: ?int, discount_amount?: int, late_fee_amount?: int, description?: ?string, items?: array<int, array{fee_structure_id?: ?int, fee_category_id?: ?int, description: string, amount: int}>}  $data
      */
     public function issueInvoice(array $data, User $actor): Invoice
     {
@@ -29,7 +30,10 @@ class FinanceService
             $feeStructure = isset($data['fee_structure_id'])
                 ? FeeStructure::query()->findOrFail($data['fee_structure_id'])
                 : null;
-            $baseAmount = $data['amount'];
+            $items = $data['items'] ?? [];
+            $baseAmount = $items === []
+                ? $data['amount']
+                : array_sum(array_column($items, 'amount'));
             $discountAmount = $data['discount_amount'] ?? 0;
             $lateFeeAmount = $data['late_fee_amount'] ?? 0;
 
@@ -66,13 +70,79 @@ class FinanceService
                 'status' => 'open',
             ]);
 
+            foreach ($items as $item) {
+                InvoiceItem::query()->create([
+                    'institution_id' => $institutionId,
+                    'invoice_id' => $invoice->getKey(),
+                    'fee_structure_id' => $item['fee_structure_id'] ?? null,
+                    'fee_category_id' => $item['fee_category_id'] ?? null,
+                    'description' => $item['description'],
+                    'amount' => $item['amount'],
+                ]);
+            }
+
             $entry = $this->entry($institutionId, $data['issued_on'], $invoice->number, $data['description'] ?? 'Student fee invoice');
             $this->line($entry, $this->account($institutionId, '1100'), $amount, 0);
             $this->line($entry, $this->account($institutionId, '4000'), 0, $amount);
 
             $this->audit($actor, 'invoice.issued', $invoice);
 
-            return $invoice->load(['student', 'feeStructure', 'feeCategory', 'schoolClass', 'academicSession']);
+            return $invoice->load(['student', 'feeStructure', 'feeCategory', 'schoolClass', 'academicSession', 'items']);
+        });
+    }
+
+    /**
+     * @param  array{student_id: int, fee_structure_ids: array<int, int>, issued_on: string, due_on: string}  $data
+     */
+    public function issueStudentBill(array $data, User $actor): Invoice
+    {
+        return DB::transaction(function () use ($data, $actor): Invoice {
+            $student = Student::query()->findOrFail($data['student_id']);
+            $structures = FeeStructure::query()
+                ->whereIn('id', $data['fee_structure_ids'])
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy(fn (FeeStructure $structure): int => (int) $structure->getKey());
+
+            if ($structures->count() !== count($data['fee_structure_ids'])) {
+                throw ValidationException::withMessages([
+                    'fee_structure_ids' => 'One or more selected fee types are no longer available.',
+                ]);
+            }
+
+            $items = [];
+            foreach ($data['fee_structure_ids'] as $feeStructureId) {
+                $structure = $structures->get($feeStructureId);
+
+                if (! $this->feeStructureAppliesToStudent($structure, $student)) {
+                    throw ValidationException::withMessages([
+                        'fee_structure_ids' => 'Selected fee types must apply to the student’s class, section, and academic year.',
+                    ]);
+                }
+
+                $items[] = [
+                    'fee_structure_id' => $structure->getKey(),
+                    'fee_category_id' => $structure->fee_category_id,
+                    'description' => $structure->name,
+                    'amount' => $structure->amount,
+                ];
+            }
+
+            $singleStructure = count($items) === 1 ? $structures->get($data['fee_structure_ids'][0]) : null;
+
+            return $this->issueInvoice([
+                'student_id' => $student->getKey(),
+                'amount' => array_sum(array_column($items, 'amount')),
+                'issued_on' => $data['issued_on'],
+                'due_on' => $data['due_on'],
+                'fee_structure_id' => $singleStructure?->getKey(),
+                'fee_category_id' => $singleStructure?->fee_category_id,
+                'school_class_id' => $student->school_class_id,
+                'academic_session_id' => $student->academic_session_id,
+                'description' => 'Student fee bill',
+                'items' => $items,
+            ], $actor);
         });
     }
 
@@ -90,7 +160,17 @@ class FinanceService
                 ]);
             }
 
-            $baseAmount = $data['amount'];
+            if ($locked->items()->exists() && ! array_key_exists('items', $data)) {
+                throw ValidationException::withMessages([
+                    'items' => 'Edit the fee items on this bill before saving it.',
+                ]);
+            }
+
+            $items = $data['items'] ?? null;
+            $student = Student::query()->findOrFail($data['student_id'] ?? $locked->student_id);
+            $baseAmount = $items === null
+                ? $data['amount']
+                : array_sum(array_column($items, 'amount'));
             $discountAmount = $data['discount_amount'] ?? 0;
             $lateFeeAmount = $data['late_fee_amount'] ?? 0;
 
@@ -123,6 +203,31 @@ class FinanceService
                 'school_class_id' => $data['school_class_id'] ?? null,
                 'academic_session_id' => $data['academic_session_id'] ?? null,
             ]);
+
+            if ($items !== null) {
+                $locked->items()->delete();
+                foreach ($items as $item) {
+                    $feeStructure = isset($item['fee_structure_id'])
+                        ? FeeStructure::query()->findOrFail($item['fee_structure_id'])
+                        : null;
+
+                    if ($feeStructure !== null && ! $this->feeStructureAppliesToStudent($feeStructure, $student)) {
+                        throw ValidationException::withMessages([
+                            'items' => 'Selected fee types must apply to the student’s class, section, and academic year.',
+                        ]);
+                    }
+
+                    InvoiceItem::query()->create([
+                        'institution_id' => $locked->institution_id,
+                        'invoice_id' => $locked->getKey(),
+                        'fee_structure_id' => $feeStructure?->getKey(),
+                        'fee_category_id' => $feeStructure?->fee_category_id ?? $item['fee_category_id'] ?? null,
+                        'description' => $item['description'],
+                        'amount' => $item['amount'],
+                    ]);
+                }
+            }
+
             JournalEntry::query()
                 ->where('institution_id', $locked->institution_id)
                 ->where('reference', $locked->number)
@@ -152,8 +257,15 @@ class FinanceService
 
             $this->audit($actor, 'invoice.updated', $locked);
 
-            return $locked->fresh(['student', 'feeStructure', 'feeCategory', 'schoolClass', 'academicSession']);
+            return $locked->fresh(['student', 'feeStructure', 'feeCategory', 'schoolClass', 'academicSession', 'items']);
         });
+    }
+
+    private function feeStructureAppliesToStudent(FeeStructure $structure, Student $student): bool
+    {
+        return ($structure->school_class_id === null || $structure->school_class_id === $student->school_class_id)
+            && ($structure->section_id === null || $structure->section_id === $student->section_id)
+            && ($structure->academic_session_id === null || $structure->academic_session_id === $student->academic_session_id);
     }
 
     public function cancelInvoice(Invoice $invoice, string $reason, User $actor): Invoice
