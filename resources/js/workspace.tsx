@@ -3213,8 +3213,22 @@ export function SettingsPage() {
 
     if (isInstitutionUser) {
         return (
-            <div className="space-y-4">
-                <PageTitle title={activeTab === 'password' ? 'Change password' : 'School profile'} detail="Manage institution details and account settings." />
+            <div className={activeTab === 'password' ? 'space-y-5' : 'space-y-4'}>
+                {activeTab === 'password' ? (
+                    <div>
+                        <div className="flex items-center gap-3">
+                            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-indigo-50 text-indigo-700">
+                                <ShieldCheck className="size-5" />
+                            </div>
+                            <div>
+                                <h1 className="text-[26px] font-semibold tracking-tight text-slate-950">Security &amp; Password</h1>
+                                <p className="mt-1 text-sm text-slate-500">Manage your password and protect your school account.</p>
+                            </div>
+                        </div>
+                    </div>
+                ) : (
+                    <PageTitle title="School profile" detail="Manage institution details and account settings." />
+                )}
                 {message && <p role="status" className="text-sm text-emerald-700">{message}</p>}
                 {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
                 {activeTab === 'password' ? (
@@ -3256,44 +3270,35 @@ export function SettingsPage() {
 
     return (
         <div className="space-y-5">
-            <PageTitle title="Profile and settings" detail="Manage your account information and sign-in security." />
-            <div className="grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
-                <Panel>
-                    <div className="flex items-center gap-4 border-b border-slate-100 pb-5">
-                        <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-lg font-semibold text-blue-800">
+                <div>
+                <div className="flex items-center gap-3">
+                    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-indigo-50 text-indigo-700">
+                        <ShieldCheck className="size-5" />
+                    </div>
+                    <div>
+                        <h1 className="text-[26px] font-semibold tracking-tight text-slate-950">Security &amp; Password</h1>
+                        <p className="mt-1 text-sm text-slate-500">Manage your password and protect your school account.</p>
+                    </div>
+                </div>
+            </div>
+            <Panel>
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                        <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-base font-semibold text-indigo-700">
                             {user?.name?.slice(0, 1).toUpperCase() ?? '?'}
                         </div>
-                        <div className="min-w-0">
-                            <p className="truncate text-lg font-semibold text-slate-900">{user?.name}</p>
-                            <p className="truncate text-sm text-slate-500">{user?.email}</p>
-                        </div>
-                    </div>
-                    <div className="space-y-4 pt-5">
                         <div>
-                            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Account type</p>
-                            <p className="mt-1 flex items-center gap-2 text-sm font-medium capitalize text-slate-700">
-                                <ShieldCheck className="size-4 text-blue-700" />
-                                {user?.roles.map((role) => role.replaceAll('-', ' ')).join(', ') || 'Account'}
-                            </p>
-                        </div>
-                        {user?.institution && (
-                            <div>
-                                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Institution</p>
-                                <p className="mt-1 flex items-center gap-2 text-sm font-medium text-slate-700">
-                                    <Building2 className="size-4 text-slate-400" />
-                                    {user.institution.name}
-                                </p>
-                                <p className="mt-1 pl-6 text-xs text-slate-500">Code: {user.institution.institution_code}</p>
-                            </div>
-                        )}
-                        <div className="flex items-center justify-between border-t border-slate-100 pt-4 text-sm">
-                            <span className="text-slate-500">Currency</span>
-                            <span className="font-medium text-slate-700">NPR</span>
+                            <p className="font-semibold text-slate-900">{user?.name}</p>
+                            <p className="text-sm text-slate-500">{user?.email}</p>
                         </div>
                     </div>
-                </Panel>
-                <PasswordForm />
-            </div>
+                    <div className="flex items-center gap-2 text-sm text-slate-600">
+                        <ShieldCheck className="size-4 text-indigo-700" />
+                        {user?.roles.map((role) => role.replaceAll('-', ' ')).join(', ') || 'Account'}
+                    </div>
+                </div>
+            </Panel>
+            <PasswordForm />
         </div>
     );
 }
@@ -3612,113 +3617,141 @@ function PasswordForm() {
     }
 
     return (
-        <Panel>
-            <div className="mb-5 flex items-start gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-                    <KeyRound className="size-5" />
+        <div className="mx-auto grid w-full max-w-[1120px] gap-5 lg:grid-cols-[minmax(0,1.48fr)_minmax(280px,.72fr)]">
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_12px_32px_rgba(15,23,42,.06)] sm:p-6">
+                <div className="mb-5">
+                    <h2 className="text-lg font-semibold text-slate-950">Change password</h2>
+                    <p className="mt-1 text-sm text-slate-500">Enter your current password and choose a secure new one.</p>
                 </div>
-                <div>
-                    <h2 className="font-semibold text-slate-900">Security & Password</h2>
-                    <p className="mt-1 text-sm text-slate-500">Manage your password and keep your school account secure.</p>
-                </div>
-            </div>
-            {message && <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{message}</p>}
-            {error && <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
-            <form onSubmit={submit} className="space-y-4">
-                <label className="block text-sm">
-                    <span className="mb-1.5 block font-medium text-slate-700">Current password</span>
-                    <span className="relative block">
-                        <input
-                            type={showCurrent ? 'text' : 'password'}
-                            value={current}
-                            onChange={(e) => setCurrent(e.target.value)}
-                            autoComplete="current-password"
-                            required
-                            className={`${inputClass} pr-12`}
-                        />
-                        <button type="button" onClick={() => setShowCurrent((v) => !v)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-700">
-                            {showCurrent ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                        </button>
-                    </span>
-                </label>
 
-                <label className="block text-sm">
-                    <span className="mb-1.5 block font-medium text-slate-700">New password</span>
-                    <span className="relative block">
-                        <input
-                            type={showNext ? 'text' : 'password'}
-                            value={next}
-                            onChange={(e) => setNext(e.target.value)}
-                            autoComplete="new-password"
-                            required
-                            minLength={8}
-                            className={`${inputClass} pr-12`}
-                        />
-                        <button type="button" onClick={() => setShowNext((v) => !v)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-700">
-                            {showNext ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                {message && (
+                    <p role="status" className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3.5 py-3 text-sm font-medium text-emerald-800">
+                        <span className="flex size-5 items-center justify-center rounded-full bg-emerald-600 text-xs text-white">✓</span>
+                        {message}
+                    </p>
+                )}
+                {error && (
+                    <p role="alert" className="mb-4 rounded-xl border border-rose-100 bg-rose-50 px-3.5 py-3 text-sm font-medium text-rose-800">
+                        {error}
+                    </p>
+                )}
+
+                <form onSubmit={submit} className="space-y-4">
+                    <label className="block text-sm">
+                        <span className="mb-1.5 block font-medium text-slate-700">Current Password</span>
+                        <span className="relative block">
+                            <input
+                                type={showCurrent ? 'text' : 'password'}
+                                value={current}
+                                onChange={(e) => setCurrent(e.target.value)}
+                                autoComplete="current-password"
+                                required
+                                placeholder="Enter current password"
+                                className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 pr-12 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                            />
+                            <button type="button" aria-label={showCurrent ? 'Hide current password' : 'Show current password'} onClick={() => setShowCurrent((v) => !v)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-slate-400 transition hover:text-slate-700">
+                                {showCurrent ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                            </button>
+                        </span>
+                    </label>
+
+                    <label className="block text-sm">
+                        <span className="mb-1.5 block font-medium text-slate-700">New Password</span>
+                        <span className="relative block">
+                            <input
+                                type={showNext ? 'text' : 'password'}
+                                value={next}
+                                onChange={(e) => setNext(e.target.value)}
+                                autoComplete="new-password"
+                                required
+                                minLength={8}
+                                placeholder="Create a strong password"
+                                className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 pr-12 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                            />
+                            <button type="button" aria-label={showNext ? 'Hide new password' : 'Show new password'} onClick={() => setShowNext((v) => !v)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-slate-400 transition hover:text-slate-700">
+                                {showNext ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                            </button>
+                        </span>
+                        <div className="mt-2.5 flex items-center gap-3">
+                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                                <div className={`h-full ${strengthColor} transition-all duration-300`} style={{ width: `${next ? (strengthScore / 5) * 100 : 0}%` }} />
+                            </div>
+                            <span className="w-16 text-right text-xs font-semibold text-slate-500">{next ? strengthLabel : 'Not set'}</span>
+                        </div>
+                        {sameAsCurrent && <p className="mt-1.5 text-xs font-medium text-rose-600">New password must be different from current password.</p>}
+                    </label>
+
+                    <label className="block text-sm">
+                        <span className="mb-1.5 block font-medium text-slate-700">Confirm New Password</span>
+                        <span className="relative block">
+                            <input
+                                type={showConfirm ? 'text' : 'password'}
+                                value={confirm}
+                                onChange={(e) => setConfirm(e.target.value)}
+                                autoComplete="new-password"
+                                required
+                                placeholder="Re-enter new password"
+                                className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 pr-12 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                            />
+                            <button type="button" aria-label={showConfirm ? 'Hide confirmed password' : 'Show confirmed password'} onClick={() => setShowConfirm((v) => !v)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-slate-400 transition hover:text-slate-700">
+                                {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                            </button>
+                        </span>
+                        {mismatch && <p className="mt-1.5 text-xs font-medium text-rose-600">Passwords do not match.</p>}
+                        {matches && <p className="mt-1.5 text-xs font-medium text-emerald-700">Passwords match.</p>}
+                    </label>
+
+                    <div className="flex flex-wrap gap-2.5 pt-2">
+                        <button
+                            type="submit"
+                            disabled={submitting}
+                            className="h-11 rounded-xl bg-indigo-700 px-5 text-sm font-semibold text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {submitting ? 'Updating...' : 'Update Password'}
                         </button>
-                    </span>
-                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                        <div className={`h-full ${strengthColor} transition-all`} style={{ width: `${(strengthScore / 5) * 100}%` }} />
+                        <button
+                            type="button"
+                            onClick={cancel}
+                            className="h-11 rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                        >
+                            Cancel
+                        </button>
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">Strength: {next ? strengthLabel : '—'}</p>
-                    <ul className="mt-2 space-y-1 text-xs">
-                        {requirements.map((r) => (
-                            <li key={r.label} className={r.met ? 'text-emerald-700' : 'text-slate-500'}>
-                                {r.met ? '✓' : '•'} {r.label}
+                </form>
+            </section>
+
+            <aside className="overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-950 text-white shadow-[0_12px_32px_rgba(15,23,42,.10)]">
+                <div className="relative px-5 pb-5 pt-6">
+                    <div className="pointer-events-none absolute right-[-30px] top-[-45px] size-36 rounded-full bg-indigo-500/10" />
+                    <div className="relative">
+                        <div className="mb-5 flex size-16 items-center justify-center rounded-2xl border border-white/10 bg-white/10 shadow-inner">
+                            <ShieldCheck className="size-8 text-indigo-300" />
+                        </div>
+                        <h2 className="text-xl font-semibold tracking-tight">Protect Your Account</h2>
+                        <p className="mt-2 text-sm leading-6 text-slate-300">Use a strong, unique password to keep academic and account information secure.</p>
+                    </div>
+                </div>
+
+                <div className="border-t border-white/10 px-5 py-5">
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Password requirements</p>
+                    <ul className="space-y-2.5">
+                        {requirements.map((requirement) => (
+                            <li key={requirement.label} className={`flex items-center gap-2.5 text-sm ${requirement.met ? 'text-emerald-300' : 'text-slate-300'}`}>
+                                <span className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${requirement.met ? 'border-emerald-400/60 bg-emerald-400/15' : 'border-slate-600 bg-slate-900'}`}>
+                                    {requirement.met ? <span className="text-xs font-bold">✓</span> : <span className="size-1.5 rounded-full bg-slate-500" />}
+                                </span>
+                                {requirement.label}
                             </li>
                         ))}
                     </ul>
-                    {sameAsCurrent && <p className="mt-1 text-xs text-rose-600">New password must be different from current password.</p>}
-                </label>
-
-                <label className="block text-sm">
-                    <span className="mb-1.5 block font-medium text-slate-700">Confirm new password</span>
-                    <span className="relative block">
-                        <input
-                            type={showConfirm ? 'text' : 'password'}
-                            value={confirm}
-                            onChange={(e) => setConfirm(e.target.value)}
-                            autoComplete="new-password"
-                            required
-                            className={`${inputClass} pr-12`}
-                        />
-                        <button type="button" onClick={() => setShowConfirm((v) => !v)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-700">
-                            {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                        </button>
-                    </span>
-                    {mismatch && <p className="mt-1 text-xs text-rose-600">Passwords do not match.</p>}
-                    {matches && <p className="mt-1 text-xs text-emerald-700">Passwords match.</p>}
-                </label>
-
-                <div className="flex gap-2 pt-2">
-                    <button
-                        type="submit"
-                        disabled={submitting}
-                        className="h-11 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 disabled:opacity-60"
-                    >
-                        {submitting ? 'Updating...' : 'Update password'}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={cancel}
-                        className="h-11 rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                    >
-                        Cancel
-                    </button>
                 </div>
-            </form>
 
-            <div className="mt-6 rounded-xl bg-slate-50 p-4 text-xs text-slate-600">
-                <p className="font-semibold text-slate-700">Security tips</p>
-                <ul className="mt-2 list-disc space-y-1 pl-4">
-                    <li>Keep your password private.</li>
-                    <li>Never share your login credentials.</li>
-                    <li>Use a unique and strong password.</li>
-                    <li>Log out when using a shared computer.</li>
-                </ul>
-            </div>
-        </Panel>
+                <div className="border-t border-white/10 px-5 py-5">
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Security tip</p>
+                    <p className="mt-2 text-sm leading-6 text-slate-300">Do not reuse passwords across different accounts. Always log out on shared devices.</p>
+                </div>
+            </aside>
+        </div>
     );
 }
 
