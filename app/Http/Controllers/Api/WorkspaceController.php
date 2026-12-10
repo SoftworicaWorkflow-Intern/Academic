@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicSession;
 use App\Models\AttendanceRecord;
+use App\Models\ClassSubject;
 use App\Models\FeeStructure;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
@@ -186,25 +187,245 @@ class WorkspaceController extends Controller
 
     public function teachers(): JsonResponse
     {
-        return response()->json(Teacher::query()->latest()->paginate(15));
+        $request = request();
+        $perPage = in_array((int) $request->input('per_page'), [10, 25, 50, 100], true) ? (int) $request->input('per_page') : 10;
+
+        $query = Teacher::query()
+            ->with([
+                'classSubjects.subject:id,name',
+                'classSubjects.schoolClass:id,name',
+            ])
+            ->when($request->filled('search'), function ($query) use ($request): void {
+                $search = '%'.$request->string('search')->toString().'%';
+                $query->where(function ($inner) use ($search): void {
+                    $inner->where('first_name', 'like', $search)
+                        ->orWhere('last_name', 'like', $search)
+                        ->orWhere('employee_code', 'like', $search)
+                        ->orWhere('phone', 'like', $search);
+                });
+            })
+            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')->toString()))
+            ->when($request->filled('subject_id'), fn ($query) => $query->whereHas(
+                'classSubjects',
+                fn ($assignment) => $assignment->where('subject_id', $request->integer('subject_id')),
+            ))
+            ->when($request->filled('school_class_id'), fn ($query) => $query->whereHas(
+                'classSubjects',
+                fn ($assignment) => $assignment->where('school_class_id', $request->integer('school_class_id')),
+            ));
+
+        $sort = $request->string('sort')->toString();
+        if ($sort === 'joining_date') {
+            $query->orderBy('joining_date', $request->string('direction')->toString() === 'asc' ? 'asc' : 'desc');
+        } elseif ($sort === 'name') {
+            $query->orderBy('first_name', $request->string('direction')->toString() === 'desc' ? 'desc' : 'asc')
+                ->orderBy('last_name', $request->string('direction')->toString() === 'desc' ? 'desc' : 'asc');
+        } else {
+            $query->latest();
+        }
+
+        $page = $query->paginate($perPage);
+        $institutionId = app(InstitutionContext::class)->id();
+        $summary = [
+            'total' => Teacher::query()->count(),
+            'active' => Teacher::query()->where('status', 'active')->count(),
+            'inactive' => Teacher::query()->where('status', 'inactive')->count(),
+            'new_this_month' => Teacher::query()->where('created_at', '>=', now()->startOfMonth())->count(),
+        ];
+
+        $canViewSalary = $institutionId !== null && (
+            $request->user()?->can('staff.salary.view')
+            || $request->user()?->can('finance.manage')
+        );
+
+        $data = collect($page->items())->map(function (Teacher $teacher) use ($canViewSalary): array {
+            $record = $teacher->toArray();
+            if (! $canViewSalary) {
+                unset($record['salary']);
+            }
+
+            return $record;
+        });
+
+        return response()->json([
+            ...$page->toArray(),
+            'data' => $data->values(),
+            'summary' => $summary,
+        ]);
     }
 
     public function storeTeacher(Request $request, InstitutionContext $context): JsonResponse
     {
         $institutionId = $context->id();
+        $validated = $this->validateTeacher($request, $institutionId);
+        $validated['employee_code'] = $validated['employee_code'] ?: $this->nextTeacherEmployeeCode();
+        $validated['status'] = $validated['status'] ?? 'active';
+        $assignments = $validated['assignments'] ?? [];
+        unset($validated['photo'], $validated['assignments']);
+
+        $teacher = Teacher::query()->create($validated);
+        $this->storeTeacherPhoto($request, $teacher);
+        $this->syncTeacherAssignments($teacher, $assignments);
+
+        return response()->json(['data' => $teacher->fresh(['classSubjects.subject:id,name', 'classSubjects.schoolClass:id,name'])], 201);
+    }
+
+    public function showTeacher(int $teacher): JsonResponse
+    {
+        $record = Teacher::query()
+            ->with([
+                'classSubjects.subject:id,name',
+                'classSubjects.schoolClass:id,name',
+                'attendanceRecords' => fn ($query) => $query->latest('attended_on')->limit(10),
+            ])
+            ->findOrFail($teacher);
+
+        $data = $record->toArray();
+        $canViewSalary = request()->user()?->can('staff.salary.view') || request()->user()?->can('finance.manage');
+        if (! $canViewSalary) {
+            unset($data['salary']);
+        }
+
+        return response()->json(['data' => $data]);
+    }
+
+    public function updateTeacher(Request $request, int $teacher, InstitutionContext $context): JsonResponse
+    {
+        $record = Teacher::query()->findOrFail($teacher);
+        $validated = $this->validateTeacher($request, $context->id(), $record->getKey());
+        $assignments = $validated['assignments'] ?? [];
+        unset($validated['photo'], $validated['assignments']);
+
+        $record->update($validated);
+        $this->storeTeacherPhoto($request, $record);
+        $this->syncTeacherAssignments($record, $assignments);
+
+        return response()->json(['data' => $record->fresh(['classSubjects.subject:id,name', 'classSubjects.schoolClass:id,name'])]);
+    }
+
+    public function destroyTeacher(int $teacher): JsonResponse
+    {
+        $record = Teacher::query()->findOrFail($teacher);
+        ClassSubject::query()->where('teacher_id', $record->getKey())->update(['teacher_id' => null]);
+        $record->delete();
+
+        return response()->json(['message' => 'Teacher deleted.']);
+    }
+
+    public function teacherPhoto(int $teacher): StreamedResponse
+    {
+        $record = Teacher::query()->findOrFail($teacher);
+        abort_unless($record->photo_path && Storage::disk('local')->exists($record->photo_path), 404);
+
+        return Storage::disk('local')->response($record->photo_path);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validateTeacher(Request $request, ?int $institutionId, ?int $ignoreId = null): array
+    {
+        if (is_string($request->input('assignments'))) {
+            $decodedAssignments = json_decode($request->input('assignments'), true);
+            $request->merge([
+                'assignments' => is_array($decodedAssignments) ? $decodedAssignments : [],
+            ]);
+        }
+
         $validated = $request->validate([
-            'employee_code' => ['nullable', 'string', 'max:50', Rule::unique('teachers', 'employee_code')->where('institution_id', $institutionId)],
+            'employee_code' => ['nullable', 'string', 'max:50', Rule::unique('teachers', 'employee_code')->where('institution_id', $institutionId)->ignore($ignoreId)],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
+            'gender' => ['nullable', Rule::in(['female', 'male', 'other'])],
+            'date_of_birth' => ['nullable', 'date'],
             'email' => ['nullable', 'email'],
             'phone' => ['nullable', 'string', 'max:30'],
+            'address' => ['nullable', 'string', 'max:500'],
             'department' => ['nullable', 'string', 'max:100'],
             'qualification' => ['nullable', 'string', 'max:255'],
+            'specialization' => ['nullable', 'string', 'max:255'],
+            'joining_date' => ['nullable', 'date'],
+            'employment_type' => ['nullable', Rule::in(['full_time', 'part_time', 'contract', 'temporary'])],
+            'salary' => ['nullable', 'integer', 'min:0'],
+            'status' => ['nullable', Rule::in(['active', 'inactive'])],
+            'photo' => ['nullable', 'image', 'max:2048'],
+            'assignments' => ['nullable', 'array'],
+            'assignments.*.school_class_id' => ['required', 'integer'],
+            'assignments.*.section_ids' => ['nullable', 'array'],
+            'assignments.*.section_ids.*' => ['integer'],
+            'assignments.*.subject_ids' => ['nullable', 'array'],
+            'assignments.*.subject_ids.*' => ['integer'],
         ]);
 
-        $validated['employee_code'] ??= $this->nextTeacherEmployeeCode();
+        unset($validated['photo']);
 
-        return response()->json(['data' => Teacher::query()->create($validated)], 201);
+        $canViewSalary = $request->user()?->can('staff.salary.view') || $request->user()?->can('finance.manage');
+        if (! $canViewSalary) {
+            unset($validated['salary']);
+        }
+
+        foreach ($validated['assignments'] ?? [] as $assignment) {
+            $schoolClass = SchoolClass::query()->findOrFail($assignment['school_class_id']);
+            foreach ($assignment['section_ids'] ?? [] as $sectionId) {
+                $section = Section::query()->findOrFail($sectionId);
+                if ((int) $section->school_class_id !== (int) $schoolClass->getKey()) {
+                    throw ValidationException::withMessages(['assignments' => ['A selected section does not belong to the selected class.']]);
+                }
+            }
+            foreach ($assignment['subject_ids'] ?? [] as $subjectId) {
+                Subject::query()->findOrFail($subjectId);
+            }
+        }
+
+        return $validated;
+    }
+
+    private function storeTeacherPhoto(Request $request, Teacher $teacher): void
+    {
+        if (! $request->hasFile('photo')) {
+            return;
+        }
+
+        if ($teacher->photo_path) {
+            Storage::disk('local')->delete($teacher->photo_path);
+        }
+
+        $path = $request->file('photo')?->store('teachers/'.$teacher->institution_id, 'local');
+        $teacher->update(['photo_path' => $path]);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $assignments
+     */
+    private function syncTeacherAssignments(Teacher $teacher, array $assignments): void
+    {
+        ClassSubject::query()->where('teacher_id', $teacher->getKey())->update([
+            'teacher_id' => null,
+            'applicable_section_ids' => null,
+        ]);
+
+        foreach ($assignments as $assignment) {
+            $schoolClassId = (int) $assignment['school_class_id'];
+            $sectionIds = array_values(array_unique(array_map('intval', $assignment['section_ids'] ?? [])));
+            foreach ($assignment['subject_ids'] ?? [] as $subjectId) {
+                $subject = Subject::query()->findOrFail((int) $subjectId);
+                ClassSubject::query()->updateOrCreate(
+                    [
+                        'school_class_id' => $schoolClassId,
+                        'subject_id' => (int) $subjectId,
+                        'academic_session_id' => null,
+                    ],
+                    [
+                        'teacher_id' => $teacher->getKey(),
+                        'applicable_section_ids' => $sectionIds ?: null,
+                        'full_marks' => $subject->full_marks,
+                        'pass_marks' => $subject->pass_marks,
+                        'practical_full_marks' => $subject->practical_full_marks,
+                        'practical_pass_marks' => $subject->practical_pass_marks,
+                    ],
+                );
+            }
+        }
     }
 
     private function nextTeacherEmployeeCode(): string

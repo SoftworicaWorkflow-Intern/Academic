@@ -115,8 +115,14 @@ Route::middleware('auth:sanctum')->group(function (): void {
             });
 
             Route::middleware('module.permission:teachers')->group(function (): void {
-                Route::get('/teachers', [WorkspaceController::class, 'teachers']);
-                Route::post('/teachers', [WorkspaceController::class, 'storeTeacher']);
+                Route::middleware('permission:teachers.view')->group(function (): void {
+                    Route::get('/teachers', [WorkspaceController::class, 'teachers']);
+                    Route::get('/teachers/{teacher}', [WorkspaceController::class, 'showTeacher'])->whereNumber('teacher');
+                    Route::get('/teachers/{teacher}/photo', [WorkspaceController::class, 'teacherPhoto'])->whereNumber('teacher');
+                });
+                Route::middleware('permission:teachers.create')->post('/teachers', [WorkspaceController::class, 'storeTeacher']);
+                Route::middleware('permission:teachers.edit')->post('/teachers/{teacher}', [WorkspaceController::class, 'updateTeacher'])->whereNumber('teacher');
+                Route::middleware('permission:teachers.delete')->delete('/teachers/{teacher}', [WorkspaceController::class, 'destroyTeacher'])->whereNumber('teacher');
             });
 
             Route::middleware('module.permission:staff')->group(function (): void {

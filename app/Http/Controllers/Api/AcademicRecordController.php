@@ -345,7 +345,7 @@ class AcademicRecordController extends Controller
     public function updateExamination(Request $request, int $examination): JsonResponse
     {
         $exam = Examination::query()->findOrFail($examination);
-        $validated = $this->examinationRules($request);
+        $validated = $this->examinationRules($request, $exam->getKey());
         SchoolClass::query()->findOrFail($validated['school_class_id']);
         $this->assertSession($validated['academic_session_id'] ?? null);
         $exam->update($validated);
@@ -363,19 +363,38 @@ class AcademicRecordController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function examinationRules(Request $request): array
+    private function examinationRules(Request $request, ?int $ignoreExamination = null): array
     {
+        $uniqueExamType = Rule::unique('examinations', 'exam_type')
+            ->where(fn ($query) => $query
+                ->where('institution_id', $request->user()?->institution_id)
+                ->where('school_class_id', $request->input('school_class_id'))
+                ->where('academic_session_id', $request->input('academic_session_id')));
+
+        if ($ignoreExamination !== null) {
+            $uniqueExamType->ignore($ignoreExamination);
+        }
+
+        $resultPublicationRules = ['nullable', 'date'];
+        if ($request->filled('ends_on')) {
+            $resultPublicationRules[] = 'after_or_equal:ends_on';
+        }
+
         return $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'code' => ['nullable', 'string', 'max:30'],
-            'exam_type' => ['required', 'string', 'max:80'],
+            'exam_type' => ['required', 'string', 'max:80', $uniqueExamType],
             'school_class_id' => ['required', 'integer'],
             'academic_session_id' => ['nullable', 'integer'],
             'description' => ['nullable', 'string'],
             'starts_on' => ['nullable', 'date'],
             'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
-            'result_publication_on' => ['nullable', 'date'],
+            'result_publication_on' => $resultPublicationRules,
             'status' => ['nullable', 'string', 'max:30'],
+        ], [
+            'exam_type.unique' => 'An examination already exists for this class, terminal, and academic session.',
+            'ends_on.after_or_equal' => 'The end date must be on or after the start date.',
+            'result_publication_on.after_or_equal' => 'The result publication date must be on or after the examination end date.',
         ]);
     }
 

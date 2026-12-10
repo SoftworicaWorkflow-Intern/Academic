@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { MoreHorizontal } from "lucide-react";
+import { LoaderCircle, MoreHorizontal } from "lucide-react";
+import { createPortal } from "react-dom";
 import { api as http, getWorkspaceUser } from "./api";
 import { useSearchParams } from "react-router-dom";
 
@@ -30,8 +31,8 @@ function asRows(payload: unknown): AnyRow[] {
 
 type AnyRow = Record<string, any>;
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">{label}</span>{children}</label>;
+function Field({ label, children, required = false, error }: { label: string; children: React.ReactNode; required?: boolean; error?: string }) {
+  return <label className="block min-w-0 text-sm"><span className="mb-1.5 block font-medium text-slate-700">{label}{required && <span className="ml-1 text-rose-600" aria-label="required">*</span>}</span>{children}{error && <span role="alert" className="mt-1 block text-xs text-rose-700">{error}</span>}</label>;
 }
 const inputCls = "w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500";
 function Input(props: React.InputHTMLAttributes<HTMLInputElement>) { return <input {...props} className={`${inputCls} ${props.className ?? ""}`} />; }
@@ -39,20 +40,72 @@ function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) { return <
 function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) { return <textarea {...props} className={`${inputCls} ${props.className ?? ""}`} />; }
 function RowActions({ items }: { items: Array<{ label: string; onClick: () => void; danger?: boolean }> }) {
   const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const updatePosition = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) {
+        return;
+      }
+
+      const bounds = trigger.getBoundingClientRect();
+      const menuHeight = items.length * 36 + 8;
+      const top = bounds.bottom + menuHeight <= window.innerHeight - 8
+        ? bounds.bottom
+        : Math.max(8, bounds.top - menuHeight);
+
+      setPosition({
+        top,
+        left: Math.max(8, Math.min(bounds.right - 160, window.innerWidth - 168)),
+      });
+    };
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !triggerRef.current?.contains(target) && !menuRef.current?.contains(target)) {
+        setOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+
+    updatePosition();
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [items.length, open]);
 
   return (
-    <div className="relative inline-block text-left">
-      <button type="button" aria-label="Actions" onClick={() => setOpen((value) => !value)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100">
+    <div className="inline-block text-left">
+      <button ref={triggerRef} type="button" aria-label="Actions" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100">
         <MoreHorizontal className="size-4" />
       </button>
-      {open && (
-        <div className="absolute right-0 z-20 w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+      {open && position && createPortal(
+        <div ref={menuRef} className="fixed z-[100] w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-lg" style={position}>
           {items.map((item) => (
             <button key={item.label} type="button" className={`block w-full rounded-lg px-3 py-2 text-left text-sm ${item.danger ? "text-rose-700 hover:bg-rose-50" : "text-slate-700 hover:bg-slate-50"}`} onClick={() => { setOpen(false); item.onClick(); }}>
               {item.label}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -61,9 +114,10 @@ function Btn({ children, tone = "primary", ...props }: React.ButtonHTMLAttribute
   const cls = tone === "primary" ? "bg-blue-700 text-white hover:bg-blue-800" : tone === "danger" ? "bg-rose-600 text-white hover:bg-rose-700" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50";
   return <button {...props} className={`rounded-xl px-3 py-2 text-sm font-medium disabled:opacity-50 ${cls} ${props.className ?? ""}`}>{children}</button>;
 }
-function Modal({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
+function Modal({ open, title, onClose, children, footer, className }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; className?: string }) {
   if (!open) return null;
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"><div className="max-h-[92vh] w-full max-w-5xl overflow-auto rounded-2xl bg-white p-5 shadow-xl"><div className="mb-4 flex items-center justify-between gap-3"><h3 className="text-lg font-semibold text-slate-900">{title}</h3><button onClick={onClose} className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100">✕</button></div>{children}</div></div>;
+  const hasFooter = footer !== undefined;
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"><div className={`max-h-[92vh] w-full ${className ?? "max-w-5xl"} rounded-2xl bg-white shadow-xl ${hasFooter ? "flex flex-col overflow-hidden" : "overflow-auto p-5"}`}><div className={`flex shrink-0 items-center justify-between gap-3 ${hasFooter ? "border-b border-slate-200 px-5 py-4" : "mb-4"}`}><h3 className="text-lg font-semibold text-slate-900">{title}</h3><button type="button" onClick={onClose} aria-label="Close dialog" className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100">✕</button></div>{hasFooter ? <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div> : children}{hasFooter && <div className="shrink-0 border-t border-slate-200 bg-white px-5 py-4">{footer}</div>}</div></div>;
 }
 function Card({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h3 className="text-base font-semibold text-slate-900">{title}</h3>{action}</div>{children}</section>;
@@ -267,6 +321,7 @@ export function TimetablePage() {
 
 export function ExaminationsPage() {
   const [exams,setExams]=useState<AnyRow[]>([]); const [classes,setClasses]=useState<AnyRow[]>([]); const [sessions,setSessions]=useState<AnyRow[]>([]); const [subjects,setSubjects]=useState<AnyRow[]>([]);
+  const [subjectAssignments,setSubjectAssignments]=useState<AnyRow[]>([]);
   const [examSubjects,setExamSubjects]=useState<AnyRow[]>([]); const [selectedExam,setSelectedExam]=useState<number| "">("");
   const [searchParams]=useSearchParams();
   const requestedExamType=searchParams.get("exam_type")||"";
@@ -275,36 +330,195 @@ export function ExaminationsPage() {
   const canPublishMarks=permissions.includes("marks.publish");
   const [msg,setMsg]=useState(""); const [open,setOpen]=useState(false); const [schedOpen,setSchedOpen]=useState(false);
   const [editing,setEditing]=useState<AnyRow|null>(null);
-  const [form,setForm]=useState<any>({name:"",code:"",exam_type:requestedExamType,school_class_id:"",academic_session_id:"",description:"",starts_on:"",ends_on:"",result_publication_on:"",status:"draft"});
+  const [dropdownsLoading,setDropdownsLoading]=useState(false); const [saving,setSaving]=useState(false);
+  const [formErrors,setFormErrors]=useState<Record<string,string>>({}); const [msgType,setMsgType]=useState<"success"|"error">("error");
+  const [form,setForm]=useState<any>({name:"",code:"",exam_type:requestedExamType,school_class_id:"",academic_session_id:"",description:"",starts_on:"",ends_on:"",result_publication_on:"",status:"draft",subject_id:""});
   const [sched,setSched]=useState<any>({subject_id:"",section_id:"",exam_date:"",starts_at:"",ends_at:"",full_marks:100,pass_marks:40,practical_full_marks:0,practical_pass_marks:0,room_number:""});
   const selectedExamRecord=exams.find((exam:any)=>Number(exam.id)===Number(selectedExam));
   const selectedExamClass=classes.find((schoolClass:any)=>Number(schoolClass.id)===Number(selectedExamRecord?.school_class_id));
   const examSections=selectedExamClass?.sections??[];
-  const load = async () => { try { const [e,c,s,sub]=await Promise.all([api.get("/examinations",{params:{exam_type:requestedExamType||undefined}}),api.get("/classes"),api.get("/academic-sessions"),api.get("/subjects")]); setExams(asRows(e.data)); setClasses(asRows(c.data)); setSessions(asRows(s.data)); setSubjects(asRows(sub.data)); } catch(e:any){ setMsg(errMsg(e)); } };
-  const loadSched = async (id:number|string)=>{ if(!id){setExamSubjects([]); return;} try { const r=await api.get(`/examinations/${id}/subjects`); setExamSubjects(asRows(r.data));} catch(e:any){setMsg(errMsg(e));}};
+  const classAssignments=subjectAssignments.filter((assignment:any)=>Number(assignment.school_class_id)===Number(form.school_class_id));
+  const formSubjects=form.school_class_id&&classAssignments.length>0
+    ? subjects.filter((subject:any)=>classAssignments.some((assignment:any)=>Number(assignment.subject_id)===Number(subject.id)))
+    : subjects;
+  const load = async () => {
+    setDropdownsLoading(true);
+    try {
+      const [examinationResponse, classResponse, sessionResponse, subjectResponse, assignmentResponse] = await Promise.all([
+        api.get("/examinations", { params: { exam_type: requestedExamType || undefined } }),
+        api.get("/classes"),
+        api.get("/academic-sessions", { params: { per_page: 100 } }),
+        api.get("/subjects"),
+        api.get("/class-subjects"),
+      ]);
+      setExams(asRows(examinationResponse.data));
+      setClasses(asRows(classResponse.data));
+      setSessions(asRows(sessionResponse.data));
+      setSubjects(asRows(subjectResponse.data));
+      setSubjectAssignments(asRows(assignmentResponse.data));
+    } catch (error) {
+      setMsg(errMsg(error));
+      setMsgType("error");
+    } finally {
+      setDropdownsLoading(false);
+    }
+  };
+  const loadSched = async (id:number|string) => {
+    if (!id) {
+      setExamSubjects([]);
+      return;
+    }
+    try {
+      const response = await api.get(`/examinations/${id}/subjects`);
+      setExamSubjects(asRows(response.data));
+    } catch (error) {
+      setMsg(errMsg(error));
+      setMsgType("error");
+    }
+  };
   useEffect(()=>{load();},[requestedExamType]); useEffect(()=>{loadSched(selectedExam);},[selectedExam]);
-  const save = async ()=>{ try { const payload={...form, academic_session_id:form.academic_session_id||null}; editing?await api.patch(`/examinations/${editing.id}`,payload):await api.post("/examinations",payload); setOpen(false); load(); } catch(e:any){ setMsg(errMsg(e)); } };
-  const saveSched = async ()=>{ if(!selectedExam||!selectedExamRecord) return; try { await api.post(`/examinations/${selectedExam}/subjects`, {...sched, school_class_id:selectedExamRecord.school_class_id, section_id:sched.section_id||null, room:sched.room_number||null, exam_date:sched.exam_date||null, starts_at:sched.starts_at||null, ends_at:sched.ends_at||null}); setSchedOpen(false); loadSched(selectedExam); } catch(e:any){ setMsg(errMsg(e)); } };
-  const act = async (fn:()=>Promise<any>)=>{ try{await fn(); load(); if(selectedExam) loadSched(selectedExam);}catch(e:any){setMsg(errMsg(e));}};
-  return <Page title="Examinations" subtitle="Create exams, schedule subject papers, and manage exam workflow." action={canManageExaminations?<Btn onClick={()=>{setEditing(null); setForm({name:"",code:"",exam_type:requestedExamType,school_class_id:"",academic_session_id:"",description:"",starts_on:"",ends_on:"",result_publication_on:"",status:"draft"}); setOpen(true);}}>Add Examination</Btn>:undefined}>
-    {msg && <div className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{msg}</div>}
+  const updateFormField = (field:string, value:string) => {
+    setForm((current:any) => ({
+      ...current,
+      [field]: value,
+      ...(field === "school_class_id" ? { subject_id: "" } : {}),
+    }));
+    setFormErrors((current) => {
+      const next = { ...current };
+      delete next[field];
+      if (field === "starts_on") delete next.ends_on;
+      if (field === "ends_on") delete next.result_publication_on;
+      if (field === "school_class_id") delete next.subject_id;
+      return next;
+    });
+  };
+  const validateForm = () => {
+    const errors:Record<string,string> = {};
+    if (!form.name.trim()) errors.name = "Enter an examination name.";
+    if (!form.exam_type.trim()) errors.exam_type = "Enter a terminal or exam type.";
+    if (!form.school_class_id) errors.school_class_id = "Select a class.";
+    if (!editing && formSubjects.length > 0 && !form.subject_id) errors.subject_id = "Select a subject.";
+    if (form.starts_on && form.ends_on && form.ends_on < form.starts_on) {
+      errors.ends_on = "The end date must be on or after the start date.";
+    }
+    if (form.ends_on && form.result_publication_on && form.result_publication_on < form.ends_on) {
+      errors.result_publication_on = "The result publication date must be on or after the examination end date.";
+    }
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+  const save = async (event:React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!validateForm()) return;
+
+    setSaving(true);
+    setMsg("");
+    let examinationCreated = false;
+
+    try {
+      const { subject_id, ...formData } = form;
+      const payload = { ...formData, academic_session_id: form.academic_session_id || null };
+      let savedExamination:AnyRow;
+
+      if (editing) {
+        savedExamination = (await api.patch(`/examinations/${editing.id}`, payload)).data.data;
+      } else {
+        const response = await api.post("/examinations", payload);
+        savedExamination = response.data.data;
+        examinationCreated = true;
+
+        if (subject_id) {
+          const assignment = subjectAssignments.find((item:any) => (
+            Number(item.school_class_id) === Number(form.school_class_id)
+            && Number(item.subject_id) === Number(subject_id)
+          ));
+
+          await api.post(`/examinations/${savedExamination.id}/subjects`, {
+            school_class_id: Number(form.school_class_id),
+            subject_id: Number(subject_id),
+            section_id: null,
+            full_marks: Number(assignment?.full_marks ?? 100),
+            pass_marks: Number(assignment?.pass_marks ?? 40),
+            theory_marks: Number(assignment?.full_marks ?? 100),
+            practical_marks: Number(assignment?.practical_full_marks ?? 0),
+            exam_date: null,
+            starts_at: null,
+            ends_at: null,
+            room: null,
+          });
+        }
+      }
+
+      setOpen(false);
+      setFormErrors({});
+      setMsgType("success");
+      setMsg(editing ? "Examination updated successfully." : "Examination created successfully.");
+      void load();
+    } catch (error) {
+      if (examinationCreated) {
+        setOpen(false);
+        setMsgType("error");
+        setMsg(`The examination was saved, but its subject could not be scheduled: ${errMsg(error)}`);
+        void load();
+      } else {
+        if (axios.isAxiosError<{ errors?:Record<string,string[]> }>(error) && error.response?.data.errors) {
+          setFormErrors(Object.fromEntries(Object.entries(error.response.data.errors).map(([field, messages]) => [field, messages[0]])));
+        }
+        setMsgType("error");
+        setMsg(errMsg(error));
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveSched = async ()=>{ if(!selectedExam||!selectedExamRecord) return; try { await api.post(`/examinations/${selectedExam}/subjects`, {...sched, school_class_id:selectedExamRecord.school_class_id, section_id:sched.section_id||null, theory_marks:sched.full_marks, practical_marks:sched.practical_full_marks, room:sched.room_number||null, exam_date:sched.exam_date||null, starts_at:sched.starts_at||null, ends_at:sched.ends_at||null}); setSchedOpen(false); loadSched(selectedExam); } catch(e:any){ setMsg(errMsg(e)); setMsgType("error"); } };
+  const act = async (fn:()=>Promise<any>)=>{ try{await fn(); load(); if(selectedExam) loadSched(selectedExam);}catch(e:any){setMsg(errMsg(e));setMsgType("error");}};
+  return <Page title="Examinations" subtitle="Create exams, schedule subject papers, and manage exam workflow." action={canManageExaminations?<Btn onClick={()=>{setEditing(null); setFormErrors({}); setMsg(""); setForm({name:"",code:"",exam_type:requestedExamType,school_class_id:"",academic_session_id:"",description:"",starts_on:"",ends_on:"",result_publication_on:"",status:"draft",subject_id:""}); setOpen(true);}}>Add Examination</Btn>:undefined}>
+    {msg && <div role={msgType==="success"?"status":"alert"} className={`rounded-xl border px-4 py-3 text-sm ${msgType==="success"?"border-emerald-200 bg-emerald-50 text-emerald-800":"border-rose-200 bg-rose-50 text-rose-800"}`}>{msg}</div>}
     <Card title="Exam List"><Table cols={["Name","Type","Class","Session","Dates","Status","Actions"]} rows={exams.map(e=>[e.name,e.exam_type,e.school_class?.name||e.school_class_id,e.academic_session?.name||"-",`${e.starts_on?.slice(0,10)||"-"} to ${e.ends_on?.slice(0,10)||"-"}`,e.status||"draft",(canManageExaminations||canPublishMarks?<RowActions items={[
-      ...(canManageExaminations?[{ label:"Edit", onClick:()=>{setEditing(e); setForm({name:e.name||"",code:e.code||"",exam_type:e.exam_type||"",school_class_id:e.school_class_id||"",academic_session_id:e.academic_session_id||"",description:e.description||"",starts_on:e.starts_on?.slice(0,10)||"",ends_on:e.ends_on?.slice(0,10)||"",result_publication_on:e.result_publication_on?.slice(0,10)||"",status:e.status||"draft"}); setOpen(true);} },{ label:"Schedule", onClick:()=>setSelectedExam(e.id) },{ label:"Delete", danger:true, onClick:()=>act(async()=>{if(confirm("Delete exam?")) await api.delete(`/examinations/${e.id}`);}) }]:[]),
+      ...(canManageExaminations?[{ label:"Edit", onClick:()=>{setEditing(e); setFormErrors({}); setMsg(""); setForm({name:e.name||"",code:e.code||"",exam_type:e.exam_type||"",school_class_id:e.school_class_id||"",academic_session_id:e.academic_session_id||"",description:e.description||"",starts_on:e.starts_on?.slice(0,10)||"",ends_on:e.ends_on?.slice(0,10)||"",result_publication_on:e.result_publication_on?.slice(0,10)||"",status:e.status||"draft",subject_id:""}); setOpen(true);} },{ label:"Schedule", onClick:()=>setSelectedExam(e.id) },{ label:"Delete", danger:true, onClick:()=>act(async()=>{if(confirm("Delete exam?")) await api.delete(`/examinations/${e.id}`);}) }]:[]),
       ...(canPublishMarks?[{ label:"Submit", onClick:()=>act(()=>api.post(`/examinations/${e.id}/workflow`,{action:"submit"})) },{ label:"Publish", onClick:()=>act(()=>api.post(`/examinations/${e.id}/publish`)) }]:[]),
     ]} />:"-")])} /></Card>
     <Card title="Exam Subject Schedule" action={canManageExaminations?<div className="flex gap-2"><Select value={selectedExam} onChange={e=>setSelectedExam(e.target.value?Number(e.target.value):"")}><option value="">Select exam</option>{exams.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</Select>{selectedExam && <Btn onClick={()=>{setSched({subject_id:"",section_id:"",exam_date:"",starts_at:"",ends_at:"",full_marks:100,pass_marks:40,practical_full_marks:0,practical_pass_marks:0,room_number:""}); setSchedOpen(true);}}>Add Subject</Btn>}</div>:<Select value={selectedExam} onChange={e=>setSelectedExam(e.target.value?Number(e.target.value):"")}><option value="">Select exam</option>{exams.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</Select>}>
       <Table cols={["Subject","Class","Section","Date","Time","Marks","Room",...(canManageExaminations?["Actions"]:[])]} rows={examSubjects.map(s=>[s.subject?.name||s.subject_id,s.school_class?.name||selectedExamRecord?.school_class?.name||"-",s.section?.name||"All",s.exam_date?.slice(0,10)||"-",`${s.starts_at||"-"} - ${s.ends_at||"-"}`,`${s.full_marks}/${s.pass_marks}`,s.room||"-",...(canManageExaminations?[<RowActions items={[{ label: "Remove", danger: true, onClick: ()=>act(()=>api.delete(`/examination-subjects/${s.id}`)) }]} />]:[])])} />
     </Card>
-    <Modal open={open} title={editing?"Edit Examination":"Add Examination"} onClose={()=>setOpen(false)}><div className="grid gap-3 md:grid-cols-2">
-      <Field label="Exam Name"><Input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} /></Field>
-      <Field label="Terminal / exam type"><Input required maxLength={80} placeholder="e.g. First Terminal" value={form.exam_type} onChange={e=>setForm({...form,exam_type:e.target.value})} /></Field>
-      <Field label="Class"><Select value={form.school_class_id} onChange={e=>setForm({...form,school_class_id:e.target.value})}><option value="">Select</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
-      <Field label="Session"><Select value={form.academic_session_id} onChange={e=>setForm({...form,academic_session_id:e.target.value})}><option value="">Select</option>{sessions.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
-      <Field label="Status"><Select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="published">Published</option><option value="archived">Archived</option></Select></Field>
-      <Field label="Start Date"><Input type="date" value={form.starts_on} onChange={e=>setForm({...form,starts_on:e.target.value})} /></Field><Field label="End Date"><Input type="date" value={form.ends_on} onChange={e=>setForm({...form,ends_on:e.target.value})} /></Field>
-      <Field label="Result Publication"><Input type="date" value={form.result_publication_on} onChange={e=>setForm({...form,result_publication_on:e.target.value})} /></Field>
-      <div className="md:col-span-2"><Field label="Description"><Textarea rows={3} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} /></Field></div>
-    </div><div className="mt-4 flex justify-end gap-2"><Btn tone="ghost" onClick={()=>setOpen(false)}>Cancel</Btn><Btn onClick={save}>Save</Btn></div></Modal>
+    <Modal
+      open={open}
+      title={editing?"Edit Examination":"Add Examination"}
+      onClose={()=>setOpen(false)}
+      className="max-w-3xl"
+      footer={<div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs text-slate-500"><span className="text-rose-600">*</span> Required fields</p><div className="flex justify-end gap-2"><Btn type="button" tone="ghost" disabled={saving} onClick={()=>setOpen(false)}>Cancel</Btn><Btn type="submit" form="examination-form" disabled={saving||dropdownsLoading} className="inline-flex items-center gap-2">{saving&&<LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{saving?"Saving…":editing?"Save Changes":"Save Examination"}</Btn></div></div>}
+    >
+      <form id="examination-form" onSubmit={save} noValidate className="space-y-5">
+        {msg&&msgType==="error"&&<div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{msg}</div>}
+        <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+          <div className="mb-4 border-b border-slate-200 pb-3"><h4 className="text-sm font-semibold text-slate-900">1. Basic Information</h4><p className="mt-1 text-xs text-slate-500">Set the exam name, terminal, and current status.</p></div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Exam Name" required error={formErrors.name}><Input required aria-invalid={Boolean(formErrors.name)} autoFocus placeholder="e.g. Second Terminal Examination 2026" value={form.name} onChange={e=>updateFormField("name",e.target.value)} className="h-11 rounded-xl border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:ring-4 focus:ring-blue-100" /></Field>
+            <Field label="Terminal / Exam Type" required error={formErrors.exam_type}><Input required aria-invalid={Boolean(formErrors.exam_type)} maxLength={80} placeholder="e.g. Second Terminal" value={form.exam_type} onChange={e=>updateFormField("exam_type",e.target.value)} className="h-11 rounded-xl border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:ring-4 focus:ring-blue-100" /></Field>
+            <Field label="Status"><Select value={form.status} onChange={e=>updateFormField("status",e.target.value)} className="h-11 rounded-xl border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:ring-4 focus:ring-blue-100"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="published">Published</option><option value="archived">Archived</option></Select></Field>
+            <div className="sm:col-span-2"><Field label="Description"><Textarea rows={3} placeholder="Optional notes about this examination" value={form.description} onChange={e=>updateFormField("description",e.target.value)} className="min-h-24 rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-blue-600 focus:ring-4 focus:ring-blue-100" /></Field></div>
+          </div>
+        </section>
+        <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+          <div className="mb-4 border-b border-slate-200 pb-3"><h4 className="text-sm font-semibold text-slate-900">2. Academic Details</h4><p className="mt-1 text-xs text-slate-500">Choose the class, academic session, and subject for this exam.</p></div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Class" required error={formErrors.school_class_id}><Select required aria-invalid={Boolean(formErrors.school_class_id)} disabled={dropdownsLoading} value={form.school_class_id} onChange={e=>updateFormField("school_class_id",e.target.value)} className="h-11 rounded-xl border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:ring-4 focus:ring-blue-100"><option value="">{dropdownsLoading?"Loading classes…":"Select a class"}</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+            <Field label="Academic Session"><Select disabled={dropdownsLoading} value={form.academic_session_id} onChange={e=>updateFormField("academic_session_id",e.target.value)} className="h-11 rounded-xl border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:ring-4 focus:ring-blue-100"><option value="">{dropdownsLoading?"Loading sessions…":"No session selected"}</option>{sessions.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+            {!editing&&<div className="sm:col-span-2"><Field label="Subject" required={formSubjects.length>0} error={formErrors.subject_id}><Select required={formSubjects.length>0} aria-invalid={Boolean(formErrors.subject_id)} disabled={dropdownsLoading||!form.school_class_id||formSubjects.length===0} value={form.subject_id} onChange={e=>updateFormField("subject_id",e.target.value)} className="h-11 rounded-xl border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:ring-4 focus:ring-blue-100"><option value="">{dropdownsLoading?"Loading subjects…":!form.school_class_id?"Select a class first":formSubjects.length?"Select a subject":"No subjects available"}</option>{formSubjects.map((subject:any)=><option key={subject.id} value={String(subject.id)}>{subject.name}</option>)}</Select></Field>{form.school_class_id&&classAssignments.length===0&&<p className="mt-1.5 text-xs text-slate-500">No class-specific subjects are assigned yet; showing all available subjects.</p>}</div>}
+          </div>
+          {dropdownsLoading&&<p role="status" className="mt-3 flex items-center gap-2 text-xs text-blue-700"><LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />Loading class, session, and subject options…</p>}
+        </section>
+        <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+          <div className="mb-4 border-b border-slate-200 pb-3"><h4 className="text-sm font-semibold text-slate-900">3. Examination Timeline</h4><p className="mt-1 text-xs text-slate-500">Set the exam dates and when results will be published.</p></div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Start Date" error={formErrors.starts_on}><Input type="date" aria-invalid={Boolean(formErrors.starts_on)} value={form.starts_on} onChange={e=>updateFormField("starts_on",e.target.value)} className="h-11 rounded-xl border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:ring-4 focus:ring-blue-100" /></Field>
+            <Field label="End Date" error={formErrors.ends_on}><Input type="date" aria-invalid={Boolean(formErrors.ends_on)} value={form.ends_on} onChange={e=>updateFormField("ends_on",e.target.value)} className="h-11 rounded-xl border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:ring-4 focus:ring-blue-100" /></Field>
+            <Field label="Result Publication Date" error={formErrors.result_publication_on}><Input type="date" aria-invalid={Boolean(formErrors.result_publication_on)} value={form.result_publication_on} onChange={e=>updateFormField("result_publication_on",e.target.value)} className="h-11 rounded-xl border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:ring-4 focus:ring-blue-100" /></Field>
+          </div>
+        </section>
+      </form>
+    </Modal>
     <Modal open={schedOpen} title="Add Exam Subject Schedule" onClose={()=>setSchedOpen(false)}><div className="grid gap-3 md:grid-cols-2">
       <Field label="Subject"><Select value={sched.subject_id} onChange={e=>setSched({...sched,subject_id:e.target.value})}><option value="">Select</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
       <Field label="Section"><Select value={sched.section_id} onChange={e=>setSched({...sched,section_id:e.target.value})}><option value="">All sections</option>{examSections.map((section:any)=><option key={section.id} value={section.id}>{section.name}</option>)}</Select></Field>
@@ -341,6 +555,12 @@ export function MarksResultsPage() {
   useEffect(()=>{loadResults();},[sel.examination_id]);
   useEffect(()=>{setRows(students.map((student:any)=>{ const result=results.find((item:any)=>Number(item.student?.id)===Number(student.id)); const subject=result?.subjects?.find((item:any)=>Number(item.subject_id)===Number(sel.subject_id)); return {student_id:student.id,theory_marks:subject?.theory_marks??"",practical_marks:subject?.practical_marks??""};}));},[students,results,sel.subject_id]);
   const selectedAssignment=assignments.find((item:any)=>Number(item.school_class_id)===Number(sel.school_class_id)&&Number(item.subject_id)===Number(sel.subject_id));
+  const classAssignments=assignments.filter((assignment:any)=>Number(assignment.school_class_id)===Number(sel.school_class_id));
+  const availableSubjects=!sel.school_class_id
+    ? []
+    : classAssignments.length>0
+      ? subjects.filter((subject:any)=>classAssignments.some((assignment:any)=>Number(assignment.subject_id)===Number(subject.id)))
+      : subjects;
   const filteredRows=rows.filter((row:any)=>{const student=students.find((item:any)=>Number(item.id)===Number(row.student_id)); return `${student?.first_name||""} ${student?.last_name||""} ${student?.roll_number||""} ${student?.admission_number||""}`.toLowerCase().includes(search.toLowerCase());}).sort((first:any,second:any)=>{const a=students.find((item:any)=>Number(item.id)===Number(first.student_id)); const b=students.find((item:any)=>Number(item.id)===Number(second.student_id)); return String(sortBy==="roll"?a?.roll_number||"":`${a?.first_name||""} ${a?.last_name||""}`).localeCompare(String(sortBy==="roll"?b?.roll_number||"":`${b?.first_name||""} ${b?.last_name||""}`),undefined,{numeric:true,sensitivity:"base"});});
   const pageCount=Math.max(1,Math.ceil(filteredRows.length/pageSize));
   const pageRows=filteredRows.slice((page-1)*pageSize,page*pageSize).map((row:any)=>({row,index:rows.findIndex((item:any)=>Number(item.student_id)===Number(row.student_id))}));
@@ -353,17 +573,17 @@ export function MarksResultsPage() {
   return <Page title="Marks & Results" subtitle="Enter, review, and publish class and subject results." action={canManageAcademics?<Btn tone="primary" onClick={()=>setScaleOpen(true)}>Add Grading Scale</Btn>:undefined}>
     {msg && <div className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-800">{msg}</div>}
     <Card title="Selection"><div className="grid gap-3 md:grid-cols-4">
-      <Field label="Class"><Select value={sel.school_class_id} onChange={e=>setSel({...sel,school_class_id:e.target.value,section_id:""})}><option value="">Select</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+      <Field label="Class"><Select value={sel.school_class_id} onChange={e=>setSel({...sel,school_class_id:e.target.value,section_id:"",subject_id:""})}><option value="">Select</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
       <Field label="Section"><Select value={sel.section_id} onChange={e=>setSel({...sel,section_id:e.target.value})}><option value="">All</option>{filteredSections.map((s:any)=><option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
-      <Field label="Exam"><Select value={sel.examination_id} onChange={e=>setSel({...sel,examination_id:e.target.value})}><option value="">Select</option>{exams.filter((exam:any)=>!sel.school_class_id||Number(exam.school_class_id)===Number(sel.school_class_id)).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</Select></Field>
-      <Field label="Subject"><Select value={sel.subject_id} onChange={e=>setSel({...sel,subject_id:e.target.value})}><option value="">Select</option>{subjects.filter((subject:any)=>assignments.some((assignment:any)=>Number(assignment.school_class_id)===Number(sel.school_class_id)&&Number(assignment.subject_id)===Number(subject.id))).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+      <Field label="Exam"><Select value={sel.examination_id} onChange={e=>setSel({...sel,examination_id:e.target.value,subject_id:""})}><option value="">Select</option>{exams.filter((exam:any)=>!sel.school_class_id||Number(exam.school_class_id)===Number(sel.school_class_id)).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</Select></Field>
+      <Field label="Subject"><Select disabled={!sel.school_class_id} value={sel.subject_id} onChange={e=>setSel({...sel,subject_id:e.target.value})}><option value="">Select</option>{availableSubjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
     </div></Card>
     <Card title="Marks Entry" action={canEnterMarks?<div className="flex flex-wrap gap-2"><Btn tone="ghost" onClick={saveMarks}>Save Draft</Btn>{canPublishMarks&&<RowActions items={[{ label:"Submit",onClick:()=>workflow("submit") },{ label:"Approve",onClick:()=>workflow("approve") },{ label:"Publish",onClick:()=>workflow("publish") },{ label:"Lock",onClick:()=>workflow("lock") }]} />}</div>:undefined}>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div className="grid flex-1 gap-3 sm:grid-cols-3">
           <Field label="Search student"><Input value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Name, roll, or admission no." /></Field>
           <Field label="Sort by"><Select value={sortBy} onChange={e=>setSortBy(e.target.value as "name"|"roll")}><option value="roll">Roll number</option><option value="name">Name</option></Select></Field>
-          <div className="text-sm text-slate-500 sm:self-end sm:pb-2">{selectedAssignment?`Full marks ${selectedAssignment.full_marks} · Pass marks ${selectedAssignment.pass_marks}`:"Select a class and subject to see mark limits."}</div>
+          <div className="text-sm text-slate-500 sm:self-end sm:pb-2">{selectedAssignment?`Full marks ${selectedAssignment.full_marks} · Pass marks ${selectedAssignment.pass_marks}`:""}</div>
         </div>
           <div className="flex gap-2">
             <Btn type="button" tone="ghost" onClick={()=>window.print()}>Print / PDF</Btn>

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicSession;
 use App\Models\AttendanceRecord;
 use App\Models\ClassSubject;
 use App\Models\Examination;
@@ -1208,6 +1209,98 @@ class AcademicFinanceTest extends TestCase
             'theory_marks' => 76,
             'workflow_status' => 'draft',
         ]);
+    }
+
+    public function test_examination_rejects_an_end_date_before_its_start_date_with_422(): void
+    {
+        $campus = $this->campus('institution-admin');
+        Sanctum::actingAs($campus['user']);
+        $class = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 8',
+        ]);
+
+        $response = $this->postJson('/api/institution/examinations', [
+            'name' => 'Second Terminal Examination',
+            'exam_type' => 'Second Terminal',
+            'school_class_id' => $class->id,
+            'starts_on' => '2026-04-10',
+            'ends_on' => '2026-04-09',
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertInvalid(['ends_on' => 'The end date must be on or after the start date.']);
+        $this->assertDatabaseCount('examinations', 0);
+    }
+
+    public function test_examination_rejects_result_publication_before_its_end_date_with_422(): void
+    {
+        $campus = $this->campus('institution-admin');
+        Sanctum::actingAs($campus['user']);
+        $class = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 8',
+        ]);
+
+        $response = $this->postJson('/api/institution/examinations', [
+            'name' => 'Second Terminal Examination',
+            'exam_type' => 'Second Terminal',
+            'school_class_id' => $class->id,
+            'starts_on' => '2026-04-01',
+            'ends_on' => '2026-04-10',
+            'result_publication_on' => '2026-04-09',
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertInvalid(['result_publication_on' => 'The result publication date must be on or after the examination end date.']);
+        $this->assertDatabaseCount('examinations', 0);
+    }
+
+    public function test_examination_rejects_duplicate_class_terminal_and_session_but_allows_other_sessions(): void
+    {
+        $campus = $this->campus('institution-admin');
+        Sanctum::actingAs($campus['user']);
+        $class = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 8',
+        ]);
+        $firstSession = AcademicSession::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => '2026-2027',
+            'starts_on' => '2026-04-01',
+            'ends_on' => '2027-03-31',
+        ]);
+        $secondSession = AcademicSession::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => '2027-2028',
+            'starts_on' => '2027-04-01',
+            'ends_on' => '2028-03-31',
+        ]);
+        $payload = [
+            'name' => 'Second Terminal Examination',
+            'exam_type' => 'Second Terminal',
+            'school_class_id' => $class->id,
+            'academic_session_id' => $firstSession->id,
+        ];
+        $created = $this->postJson('/api/institution/examinations', $payload)
+            ->assertCreated()
+            ->json('data');
+
+        $duplicateResponse = $this->postJson('/api/institution/examinations', [
+            ...$payload,
+            'name' => 'Second Terminal Examination - Duplicate',
+        ]);
+        $otherSessionResponse = $this->postJson('/api/institution/examinations', [
+            ...$payload,
+            'academic_session_id' => $secondSession->id,
+        ]);
+        $sameExamUpdateResponse = $this->patchJson('/api/institution/examinations/'.$created['id'], $payload);
+
+        $duplicateResponse->assertUnprocessable()
+            ->assertInvalid(['exam_type' => 'An examination already exists for this class, terminal, and academic session.']);
+        $otherSessionResponse->assertCreated();
+        $sameExamUpdateResponse->assertOk();
+        $this->assertDatabaseCount('examinations', 2);
     }
 
     /**

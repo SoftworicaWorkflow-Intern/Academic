@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ComponentType, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Bar,
@@ -9,12 +9,14 @@ import {
     YAxis,
 } from 'recharts';
 import {
-    Activity,
     BookOpen,
     BookOpenCheck,
     Building2,
     ArrowRight,
+    Award,
+    BriefcaseBusiness,
     CalendarCheck,
+    CalendarDays,
     ChartNoAxesCombined,
     ClipboardList,
     Download,
@@ -22,12 +24,17 @@ import {
     Eye,
     EyeOff,
     FileText,
+    Filter as FilterIcon,
     GraduationCap,
     ImagePlus,
     KeyRound,
     LayoutDashboard,
+    Mail,
+    MapPin,
+    MoreHorizontal,
     PanelLeftClose,
     PanelLeftOpen,
+    Phone,
     Receipt,
     Search,
     Settings,
@@ -35,7 +42,10 @@ import {
     Pencil,
     Trash2,
     Upload,
+    UserCheck,
+    UserPlus,
     UserRound,
+    Users,
     Wallet,
     X,
 } from 'lucide-react';
@@ -95,7 +105,6 @@ const platformNav: NavGroup[] = [
 
 const institutionNav: NavItem[] = [
     { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-
     { label: 'Teacher', to: '/teachers', icon: UserRound, any: ['teachers.view', 'teachers.manage'] },
     { label: 'Student', to: '/students', icon: GraduationCap, any: ['students.view', 'students.manage'] },
     { label: 'Marks', to: '/marks', icon: ClipboardList, any: ['marks.view', 'marks.enter', 'marks.manage'] },
@@ -1116,48 +1125,315 @@ interface StudentRow {
     school_class?: { name: string } | null;
 }
 
+function TeacherDetail({
+    icon: Icon,
+    label,
+    value,
+}: {
+    icon: ComponentType<{ className?: string }>;
+    label: string;
+    value?: string | null;
+}) {
+    return (
+        <div className="flex items-start gap-3">
+            <Icon className="mt-0.5 size-4 shrink-0 text-slate-400" />
+            <div>
+                <p className="text-xs text-slate-500">{label}</p>
+                <p className="mt-0.5 text-sm text-slate-800">{value || '-'}</p>
+            </div>
+        </div>
+    );
+}
+
 export function TeachersPage() {
-    const [rows, setRows] = useState<Array<{ id: number; employee_code: string; first_name: string; last_name: string; department: string | null }>>([]);
+    type TeacherRow = {
+        id: number;
+        employee_code: string;
+        first_name: string;
+        last_name: string;
+        gender?: string | null;
+        date_of_birth?: string | null;
+        email?: string | null;
+        phone?: string | null;
+        address?: string | null;
+        department?: string | null;
+        qualification?: string | null;
+        specialization?: string | null;
+        joining_date?: string | null;
+        employment_type?: string | null;
+        salary?: number | null;
+        status: string;
+        created_at?: string;
+        class_subjects?: Array<{
+            school_class_id: number;
+            subject_id: number;
+            applicable_section_ids?: number[] | null;
+            subject?: { id: number; name: string } | null;
+            school_class?: { id: number; name: string } | null;
+        }>;
+    };
+    type TeacherOption = { id: number; name: string; sections?: Array<{ id: number; name: string }>; };
+
+    const [page, setPage] = useState<{ data: TeacherRow[]; current_page: number; last_page: number; per_page: number; total: number; summary?: { total: number; active: number; inactive: number; new_this_month: number } } | null>(null);
+    const [classes, setClasses] = useState<TeacherOption[]>([]);
+    const [subjects, setSubjects] = useState<TeacherOption[]>([]);
+    const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const canManageTeachers = getWorkspaceUser()?.permissions.includes('teachers.manage') ?? false;
+    const [toast, setToast] = useState<string | null>(null);
+    const [search, setSearch] = useState('');
+    const [debounced, setDebounced] = useState('');
+    const [filters, setFilters] = useState({ subject_id: '', school_class_id: '', status: '' });
+    const [sort, setSort] = useState('name');
+    const [direction, setDirection] = useState('asc');
+    const [perPage, setPerPage] = useState(10);
+    const [current, setCurrent] = useState(1);
+    const [open, setOpen] = useState(false);
+    const [editing, setEditing] = useState<TeacherRow | null>(null);
+    const [viewing, setViewing] = useState<TeacherRow | null>(null);
+    const [deleting, setDeleting] = useState<TeacherRow | null>(null);
+    const [actionMenu, setActionMenu] = useState<number | null>(null);
+    const [photo, setPhoto] = useState<File | null>(null);
+    const [saving, setSaving] = useState(false);
+    const [form, setForm] = useState({
+        employee_code: '', first_name: '', last_name: '', gender: '', date_of_birth: '',
+        email: '', phone: '', address: '', department: '', qualification: '',
+        specialization: '', joining_date: '', employment_type: '', salary: '', status: 'active',
+    });
+    const permissions = getWorkspaceUser()?.permissions ?? [];
+    const canManage = permissions.includes('teachers.manage');
+    const canCreate = permissions.includes('teachers.create') || canManage;
+    const canEdit = permissions.includes('teachers.edit') || canManage;
+    const canDelete = permissions.includes('teachers.delete') || canManage;
+    const canViewSalary = permissions.includes('staff.salary.view') || permissions.includes('finance.manage');
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => setDebounced(search), 300);
+        return () => window.clearTimeout(timer);
+    }, [search]);
+    useEffect(() => setCurrent(1), [debounced, filters, sort, direction, perPage]);
 
     function load() {
-        api.get<{ data: Array<{ id: number; employee_code: string; first_name: string; last_name: string; department: string | null }> }>('/api/institution/teachers')
-            .then(({ data }) => setRows(data.data));
+        setLoading(true);
+        api.get(`/api/institution/teachers`, { params: { search: debounced, page: current, per_page: perPage, ...filters, sort, direction } })
+            .then(({ data }) => setPage(data))
+            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load teachers.')))
+            .finally(() => setLoading(false));
     }
 
     useEffect(() => {
         load();
+    }, [debounced, filters, sort, direction, perPage, current, toast]);
+    useEffect(() => {
+        Promise.all([
+            api.get<{ data: TeacherOption[] }>('/api/institution/classes'),
+            api.get<{ data: TeacherOption[] }>('/api/institution/subjects'),
+        ]).then(([classResult, subjectResult]) => {
+            setClasses(classResult.data.data ?? []);
+            setSubjects(subjectResult.data.data ?? []);
+        }).catch(() => undefined);
     }, []);
 
-    async function submit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        const form = event.currentTarget;
+    function resetFilters() {
+        setSearch('');
+        setDebounced('');
+        setFilters({ subject_id: '', school_class_id: '', status: '' });
+        setSort('name');
+        setDirection('asc');
+    }
+
+    function openCreate() {
+        setEditing(null);
+        setPhoto(null);
+        setForm({ employee_code: '', first_name: '', last_name: '', gender: '', date_of_birth: '', email: '', phone: '', address: '', department: '', qualification: '', specialization: '', joining_date: '', employment_type: '', salary: '', status: 'active' });
+        setOpen(true);
+    }
+
+    function openEdit(teacher: TeacherRow) {
+        setEditing(teacher);
+        setPhoto(null);
+        setForm({
+            employee_code: teacher.employee_code ?? '',
+            first_name: teacher.first_name ?? '',
+            last_name: teacher.last_name ?? '',
+            gender: teacher.gender ?? '',
+            date_of_birth: teacher.date_of_birth?.slice(0, 10) ?? '',
+            email: teacher.email ?? '',
+            phone: teacher.phone ?? '',
+            address: teacher.address ?? '',
+            department: teacher.department ?? '',
+            qualification: teacher.qualification ?? '',
+            specialization: teacher.specialization ?? '',
+            joining_date: teacher.joining_date?.slice(0, 10) ?? '',
+            employment_type: teacher.employment_type ?? '',
+            salary: teacher.salary?.toString() ?? '',
+            status: teacher.status ?? 'active',
+        });
+        setOpen(true);
+    }
+
+    async function viewTeacher(teacher: TeacherRow) {
         try {
-            await api.post('/api/institution/teachers', Object.fromEntries(new FormData(form).entries()));
-            form.reset();
-            load();
+            const { data } = await api.get<{ data: TeacherRow }>(`/api/institution/teachers/${teacher.id}`);
+            setViewing(data.data);
         } catch (reason: unknown) {
-            setError(getErrorMessage(reason, 'Unable to add the teacher.'));
+            setError(getErrorMessage(reason, 'Unable to load teacher details.'));
         }
     }
 
+    async function submitTeacher(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setSaving(true);
+        setError(null);
+        try {
+            const body = new FormData();
+            Object.entries(form).forEach(([key, value]) => {
+                if (value !== '' && (key !== 'salary' || canViewSalary)) body.append(key, value);
+            });
+            if (photo) body.append('photo', photo);
+            if (editing) {
+                await api.post(`/api/institution/teachers/${editing.id}`, body);
+                setToast('Teacher updated successfully.');
+            } else {
+                await api.post('/api/institution/teachers', body);
+                setToast('Teacher added successfully.');
+            }
+            setOpen(false);
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to save the teacher.'));
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function deleteTeacher() {
+        if (!deleting) return;
+        try {
+            await api.delete(`/api/institution/teachers/${deleting.id}`);
+            setDeleting(null);
+            setToast('Teacher deleted successfully.');
+        } catch (reason: unknown) {
+            setError(getErrorMessage(reason, 'Unable to delete the teacher.'));
+        }
+    }
+
+    const summary = page?.summary ?? { total: 0, active: 0, inactive: 0, new_this_month: 0 };
+
     return (
-        <>
-            <PageTitle title="Teachers" detail="Employee records stay inside this institution." />
-            {error && <p className="mb-3 text-sm text-rose-700">{error}</p>}
-            {canManageTeachers && <Panel>
-                <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
-                    <input name="first_name" required placeholder="First name" className={inputClass} />
-                    <input name="last_name" required placeholder="Last name" className={inputClass} />
-                    <input name="department" placeholder="Department" className={inputClass} />
-                    <button className="h-11 rounded-xl bg-blue-700 text-sm font-semibold text-white">Add teacher</button>
-                </form>
-            </Panel>}
-            <ul className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white px-5">
-                {rows.map((teacher) => <li key={teacher.id} className="py-3 text-sm"><span>{teacher.first_name} {teacher.last_name}</span></li>)}
-            </ul>
-        </>
+        <div className="space-y-5">
+            <nav className="flex items-center gap-2 text-xs text-slate-500"><span>Dashboard</span><span>/</span><span className="font-medium text-slate-700">Teachers</span></nav>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div><h1 className="text-2xl font-semibold tracking-tight text-slate-900">Teacher Management</h1><p className="mt-1 text-sm text-slate-500">Manage teacher profiles, employment details, and academic assignments.</p></div>
+                {canCreate && <button type="button" onClick={openCreate} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800"><UserPlus className="size-4" />Add Teacher</button>}
+            </div>
+            {toast && <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{toast}<button type="button" onClick={() => setToast(null)} className="float-right"><X className="size-4" /></button></div>}
+            {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {[
+                    { label: 'Total Teachers', value: summary.total, icon: Users, tone: 'bg-indigo-50 text-indigo-700', accent: 'bg-indigo-600' },
+                    { label: 'Active Teachers', value: summary.active, icon: UserCheck, tone: 'bg-emerald-50 text-emerald-700', accent: 'bg-emerald-500' },
+                    { label: 'Inactive Teachers', value: summary.inactive, icon: BriefcaseBusiness, tone: 'bg-slate-100 text-slate-700', accent: 'bg-slate-500' },
+                    { label: 'New This Month', value: summary.new_this_month, icon: UserPlus, tone: 'bg-sky-50 text-sky-700', accent: 'bg-sky-500' },
+                ].map((card) => {
+                    const Icon = card.icon;
+                    return <div key={card.label} className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className={`absolute inset-y-0 left-0 w-1 ${card.accent}`} /><div className="flex items-center justify-between"><div><p className="text-xs font-medium uppercase tracking-wide text-slate-500">{card.label}</p><p className="mt-2 text-2xl font-semibold text-slate-900">{card.value}</p></div><div className={`flex size-11 items-center justify-center rounded-xl ${card.tone}`}><Icon className="size-5" /></div></div></div>;
+                })}
+            </div>
+
+            <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="grid gap-3 border-b border-slate-100 p-4 md:grid-cols-[minmax(220px,1fr)_180px_180px_180px_auto]">
+                    <label className="relative"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, employee ID, or phone" className="h-10 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" /></label>
+                    <select value={filters.subject_id} onChange={(event) => setFilters({ ...filters, subject_id: event.target.value })} className="h-10 rounded-lg border border-slate-200 px-3 text-sm"><option value="">All subjects</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}</select>
+                    <select value={filters.school_class_id} onChange={(event) => setFilters({ ...filters, school_class_id: event.target.value })} className="h-10 rounded-lg border border-slate-200 px-3 text-sm"><option value="">All classes</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+                    <select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })} className="h-10 rounded-lg border border-slate-200 px-3 text-sm"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+                    <button type="button" onClick={resetFilters} className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50">Clear all</button>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-2 text-sm text-slate-600"><FilterIcon className="size-4" /><span>{page?.total ?? 0} teachers</span></div><div className="flex items-center gap-2"><select value={sort} onChange={(event) => setSort(event.target.value)} className="h-9 rounded-lg border border-slate-200 px-2 text-sm"><option value="name">Sort: Name</option><option value="joining_date">Sort: Joining date</option></select><select value={direction} onChange={(event) => setDirection(event.target.value)} className="h-9 rounded-lg border border-slate-200 px-2 text-sm"><option value="asc">Ascending</option><option value="desc">Descending</option></select><select value={perPage} onChange={(event) => setPerPage(Number(event.target.value))} className="h-9 rounded-lg border border-slate-200 px-2 text-sm"><option value={10}>10 / page</option><option value={25}>25 / page</option><option value={50}>50 / page</option><option value={100}>100 / page</option></select></div></div>
+                <div className="overflow-x-auto"><table className="w-full min-w-[1100px] text-left"><thead className="border-y border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500"><tr>{['Profile','Employee ID','Contact','Gender','Qualification','Assigned Subjects','Assigned Classes','Status','Actions'].map((heading)=><th key={heading} className="px-4 py-3">{heading}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">
+                    {loading ? Array.from({ length: 5 }).map((_, index)=><tr key={index}><td colSpan={9} className="px-4 py-4"><div className="h-10 animate-pulse rounded-lg bg-slate-100" /></td></tr>) : (page?.data ?? []).map((teacher)=>{
+                        const assignments = teacher.class_subjects ?? [];
+                        const subjectNames = Array.from(new Set(assignments.map((item)=>item.subject?.name).filter(Boolean)));
+                        const classNames = Array.from(new Set(assignments.map((item)=>item.school_class?.name).filter(Boolean)));
+                        return (
+                            <tr key={teacher.id} className="transition hover:bg-slate-50/70">
+                                <td className="px-4 py-3"><div className="flex items-center gap-3"><div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-semibold text-indigo-700">{teacher.first_name[0]}{teacher.last_name[0]}</div><div><p className="font-semibold text-slate-900">{teacher.first_name} {teacher.last_name}</p><p className="text-xs text-slate-500">{teacher.department || 'No department'}</p></div></div></td>
+                                <td className="px-4 py-3 text-sm font-medium text-slate-700">{teacher.employee_code}</td>
+                                <td className="px-4 py-3"><p className="text-sm text-slate-700">{teacher.phone || '-'}</p><p className="mt-0.5 max-w-[180px] truncate text-xs text-slate-500">{teacher.email || '-'}</p></td>
+                                <td className="px-4 py-3 text-sm text-slate-600">{teacher.gender ? teacher.gender.replace(/\b\w/g,(c)=>c.toUpperCase()) : '-'}</td>
+                                <td className="px-4 py-3 text-sm text-slate-600">{teacher.qualification || '-'}</td>
+                                <td className="px-4 py-3 text-sm text-slate-600">{subjectNames.length ? subjectNames.join(', ') : '-'}</td>
+                                <td className="px-4 py-3 text-sm text-slate-600">{classNames.length ? classNames.join(', ') : '-'}</td>
+                                <td className="px-4 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${teacher.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>{teacher.status === 'active' ? 'Active' : 'Inactive'}</span></td>
+                                <td className="relative px-4 py-3">
+                                    <div className="flex justify-end">
+                                        <button
+                                            type="button"
+                                            onClick={() => setActionMenu(actionMenu === teacher.id ? null : teacher.id)}
+                                            aria-label={`Actions for ${teacher.first_name} ${teacher.last_name}`}
+                                            aria-expanded={actionMenu === teacher.id}
+                                            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                                        >
+                                            <MoreHorizontal className="size-5" />
+                                        </button>
+                                    </div>
+                                    {actionMenu === teacher.id && (
+                                        <div className="absolute right-4 top-[calc(100%-8px)] z-20 w-36 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+                                            <button type="button" onClick={() => { setActionMenu(null); void viewTeacher(teacher); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"><Eye className="size-4" />View</button>
+                                            {canEdit && <button type="button" onClick={() => { setActionMenu(null); openEdit(teacher); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700"><Pencil className="size-4" />Edit</button>}
+                                            {canDelete && <button type="button" onClick={() => { setActionMenu(null); setDeleting(teacher); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-rose-700 hover:bg-rose-50"><Trash2 className="size-4" />Delete</button>}
+                                        </div>
+                                    )}
+                                </td>
+                            </tr>
+                        );
+                    })}
+                    {!loading && (page?.data.length ?? 0) === 0 && <tr><td colSpan={9} className="px-4 py-16 text-center"><Users className="mx-auto size-8 text-slate-300" /><p className="mt-2 font-medium text-slate-700">No teachers found</p><p className="mt-1 text-sm text-slate-500">Try changing your search or filters.</p></td></tr>}
+                </tbody></table></div>
+                <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm text-slate-600"><span>Page {page?.current_page ?? 1} of {page?.last_page ?? 1}</span><div className="flex gap-2"><button type="button" disabled={(page?.current_page ?? 1)<=1} onClick={()=>setCurrent((value)=>value-1)} className="h-9 rounded-lg border border-slate-200 px-3 disabled:opacity-40">Previous</button><button type="button" disabled={(page?.current_page ?? 1)>= (page?.last_page ?? 1)} onClick={()=>setCurrent((value)=>value+1)} className="h-9 rounded-lg border border-slate-200 px-3 disabled:opacity-40">Next</button></div></div>
+            </section>
+
+            <AnimatePresence>
+                {open && (
+                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
+                        <motion.div initial={{ opacity: 0, y: 12, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: .98 }} className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl">
+                            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4"><div><h2 className="text-lg font-semibold text-slate-900">{editing ? 'Edit Teacher' : 'Add Teacher'}</h2><p className="text-sm text-slate-500">Complete the teacher profile.</p></div><button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-5" /></button></div>
+                            <form id="teacher-form" onSubmit={submitTeacher} className="min-h-0 flex-1 overflow-y-auto p-6">
+                                <div className="grid gap-5">
+                                    <section className="rounded-xl border border-slate-200 p-5"><h3 className="mb-4 text-sm font-semibold text-slate-900">Personal Information</h3><div className="grid gap-4 md:grid-cols-3">
+                                        <label className="md:col-span-3 flex items-center gap-4"><span className="flex size-16 items-center justify-center rounded-full bg-indigo-100 text-lg font-semibold text-indigo-700">{photo ? 'Photo' : `${form.first_name[0] || 'T'}${form.last_name[0] || ''}`}</span><span><input type="file" accept="image/*" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} className="block text-sm text-slate-600" /><span className="mt-1 block text-xs text-slate-400">JPG or PNG, up to 2 MB</span></span></label>
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">First Name *</span><input required value={form.first_name} onChange={(event)=>setForm({...form,first_name:event.target.value})} className={inputClass} /></label>
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Last Name *</span><input required value={form.last_name} onChange={(event)=>setForm({...form,last_name:event.target.value})} className={inputClass} /></label>
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Gender</span><select value={form.gender} onChange={(event)=>setForm({...form,gender:event.target.value})} className={inputClass}><option value="">Select</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></label>
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Date of Birth</span><input type="date" value={form.date_of_birth} onChange={(event)=>setForm({...form,date_of_birth:event.target.value})} className={inputClass} /></label>
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Phone Number</span><input value={form.phone} onChange={(event)=>setForm({...form,phone:event.target.value})} className={inputClass} /></label>
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Email</span><input type="email" value={form.email} onChange={(event)=>setForm({...form,email:event.target.value})} className={inputClass} /></label>
+                                        <label className="md:col-span-3"><span className="mb-1 block text-xs font-medium text-slate-600">Address</span><textarea rows={2} value={form.address} onChange={(event)=>setForm({...form,address:event.target.value})} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" /></label>
+                                    </div></section>
+                                    <section className="rounded-xl border border-slate-200 p-5"><h3 className="mb-4 text-sm font-semibold text-slate-900">Professional Information</h3><div className="grid gap-4 md:grid-cols-3">
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Employee ID</span><input value={form.employee_code} onChange={(event)=>setForm({...form,employee_code:event.target.value})} placeholder="Auto-generated" className={inputClass} /></label>
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Qualification</span><input value={form.qualification} onChange={(event)=>setForm({...form,qualification:event.target.value})} className={inputClass} /></label>
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Specialization</span><input value={form.specialization} onChange={(event)=>setForm({...form,specialization:event.target.value})} className={inputClass} /></label>
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Department</span><input value={form.department} onChange={(event)=>setForm({...form,department:event.target.value})} className={inputClass} /></label>
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Joining Date</span><input type="date" value={form.joining_date} onChange={(event)=>setForm({...form,joining_date:event.target.value})} className={inputClass} /></label>
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Employment Type</span><select value={form.employment_type} onChange={(event)=>setForm({...form,employment_type:event.target.value})} className={inputClass}><option value="">Select</option><option value="full_time">Full Time</option><option value="part_time">Part Time</option><option value="contract">Contract</option><option value="temporary">Temporary</option></select></label>
+                                        {canViewSalary && <label><span className="mb-1 block text-xs font-medium text-slate-600">Salary</span><input type="number" min="0" value={form.salary} onChange={(event)=>setForm({...form,salary:event.target.value})} className={inputClass} /></label>}
+                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Employment Status</span><select value={form.status} onChange={(event)=>setForm({...form,status:event.target.value})} className={inputClass}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+                                    </div></section>
+                                </div>
+                            </form>
+                            <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4"><button type="button" onClick={() => setOpen(false)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700">Cancel</button><button type="submit" form="teacher-form" disabled={saving} className="h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Teacher'}</button></div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {viewing && (
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setViewing(null); }}>
+                    <motion.div initial={{ y: 12, scale: .98 }} animate={{ y: 0, scale: 1 }} className="w-full max-w-3xl rounded-2xl bg-white shadow-2xl"><div className="flex items-start justify-between border-b border-slate-100 p-6"><div className="flex items-center gap-4"><div className="flex size-16 items-center justify-center rounded-full bg-indigo-100 text-xl font-semibold text-indigo-700">{viewing.first_name[0]}{viewing.last_name[0]}</div><div><h2 className="text-xl font-semibold text-slate-900">{viewing.first_name} {viewing.last_name}</h2><p className="mt-1 text-sm text-slate-500">{viewing.employee_code} · {viewing.department || 'No department'}</p></div></div><button type="button" onClick={() => setViewing(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-5" /></button></div><div className="grid max-h-[70vh] gap-5 overflow-y-auto p-6 md:grid-cols-2"><div className="space-y-3 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-slate-900">Personal Details</h3><TeacherDetail icon={Phone} label="Phone" value={viewing.phone} /><TeacherDetail icon={Mail} label="Email" value={viewing.email} /><TeacherDetail icon={MapPin} label="Address" value={viewing.address} /><TeacherDetail icon={CalendarDays} label="Date of Birth" value={viewing.date_of_birth?.slice(0,10)} /><TeacherDetail icon={UserRound} label="Gender" value={viewing.gender} /></div><div className="space-y-3 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-slate-900">Employment</h3><TeacherDetail icon={Award} label="Qualification" value={viewing.qualification} /><TeacherDetail icon={BriefcaseBusiness} label="Specialization" value={viewing.specialization} /><TeacherDetail icon={CalendarDays} label="Joining Date" value={viewing.joining_date?.slice(0,10)} /><TeacherDetail icon={Users} label="Employment Type" value={viewing.employment_type?.replace('_',' ')} /><TeacherDetail icon={UserCheck} label="Status" value={viewing.status === 'active' ? 'Active' : 'Inactive'} /></div><div className="md:col-span-2 rounded-xl border border-slate-200 p-4"><h3 className="mb-3 font-semibold text-slate-900">Academic Assignment</h3><div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-medium text-slate-500">Classes</p><p className="mt-1 text-sm text-slate-800">{Array.from(new Set((viewing.class_subjects ?? []).map((item)=>item.school_class?.name).filter(Boolean))).join(', ') || '-'}</p></div><div><p className="text-xs font-medium text-slate-500">Subjects</p><p className="mt-1 text-sm text-slate-800">{Array.from(new Set((viewing.class_subjects ?? []).map((item)=>item.subject?.name).filter(Boolean))).join(', ') || '-'}</p></div></div></div></div></motion.div>
+                </motion.div>
+            )}
+
+            {deleting && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><div className="flex size-11 items-center justify-center rounded-full bg-rose-50 text-rose-700"><Trash2 className="size-5" /></div><h2 className="mt-4 text-lg font-semibold text-slate-900">Delete teacher?</h2><p className="mt-2 text-sm text-slate-600">Remove {deleting.first_name} {deleting.last_name} from the teacher directory?</p><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={()=>setDeleting(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700">Cancel</button><button type="button" onClick={deleteTeacher} className="h-10 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white">Delete</button></div></div></motion.div>}
+        </div>
     );
 }
 
@@ -1479,9 +1755,6 @@ export function AttendancePage() {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div>
                         <h2 className="font-semibold text-slate-900">Mark class attendance</h2>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Students without saved attendance start as Present. Change absent or late students before saving.
-                        </p>
                     </div>
                     {roster.length > 0 && (
                         <button
@@ -1510,7 +1783,7 @@ export function AttendancePage() {
                                     <tr>
                                         <th className="px-4 py-3 font-medium">Student</th>
                                         <th className="px-4 py-3 font-medium">Admission number</th>
-                                        <th className="px-4 py-3 font-medium">Attendance</th>
+                                        <th className="px-4 py-3 text-right font-medium">Attendance</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1518,8 +1791,8 @@ export function AttendancePage() {
                                         <tr key={student.id} className="border-t border-slate-100">
                                             <td className="px-4 py-3 font-medium text-slate-900">{student.first_name} {student.last_name}</td>
                                             <td className="px-4 py-3 text-slate-600">{student.admission_number}</td>
-                                            <td className="px-4 py-3">
-                                                <div className="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label={`${student.first_name} ${student.last_name} attendance status`}>
+                                            <td className="px-4 py-3 text-right">
+                                                <div className="ml-auto inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label={`${student.first_name} ${student.last_name} attendance status`}>
                                                     {attendanceStatusOptions.map((option) => {
                                                         const isSelected = attendanceStatuses[student.id] === option.value;
 
