@@ -95,8 +95,7 @@ const platformNav: NavGroup[] = [
 
 const institutionNav: NavItem[] = [
     { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-    { label: 'Staff', to: '/staff', icon: UserRound, any: ['staff.view', 'staff.manage'] },
-    { label: 'Staff Activity', to: '/staff-activity', icon: Activity, permission: 'staff.activity.view' },
+
     { label: 'Teacher', to: '/teachers', icon: UserRound, any: ['teachers.view', 'teachers.manage'] },
     { label: 'Student', to: '/students', icon: GraduationCap, any: ['students.view', 'students.manage'] },
     { label: 'Marks', to: '/marks', icon: ClipboardList, any: ['marks.view', 'marks.enter', 'marks.manage'] },
