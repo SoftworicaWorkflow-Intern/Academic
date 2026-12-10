@@ -1173,6 +1173,7 @@ export function TeachersPage() {
         }>;
     };
     type TeacherOption = { id: number; name: string; sections?: Array<{ id: number; name: string }>; };
+    type TeacherAssignment = { school_class_id: string; section_ids: string[]; subject_ids: string[] };
 
     const [page, setPage] = useState<{ data: TeacherRow[]; current_page: number; last_page: number; per_page: number; total: number; summary?: { total: number; active: number; inactive: number; new_this_month: number } } | null>(null);
     const [classes, setClasses] = useState<TeacherOption[]>([]);
@@ -1194,6 +1195,7 @@ export function TeachersPage() {
     const [actionMenu, setActionMenu] = useState<number | null>(null);
     const [photo, setPhoto] = useState<File | null>(null);
     const [saving, setSaving] = useState(false);
+    const [assignments, setAssignments] = useState<TeacherAssignment[]>([]);
     const [form, setForm] = useState({
         employee_code: '', first_name: '', last_name: '', gender: '', date_of_birth: '',
         email: '', phone: '', address: '', department: '', qualification: '',
@@ -1244,6 +1246,7 @@ export function TeachersPage() {
     function openCreate() {
         setEditing(null);
         setPhoto(null);
+        setAssignments([]);
         setForm({ employee_code: '', first_name: '', last_name: '', gender: '', date_of_birth: '', email: '', phone: '', address: '', department: '', qualification: '', specialization: '', joining_date: '', employment_type: '', salary: '', status: 'active' });
         setOpen(true);
     }
@@ -1251,6 +1254,18 @@ export function TeachersPage() {
     function openEdit(teacher: TeacherRow) {
         setEditing(teacher);
         setPhoto(null);
+        const grouped = new Map<string, TeacherAssignment>();
+        (teacher.class_subjects ?? []).forEach((assignment) => {
+            const classId = String(assignment.school_class_id);
+            const subjectId = String(assignment.subject_id);
+            const current = grouped.get(classId) ?? { school_class_id: classId, section_ids: [], subject_ids: [] };
+            if (assignment.applicable_section_ids?.length) {
+                current.section_ids = Array.from(new Set([...current.section_ids, ...assignment.applicable_section_ids.map(String)]));
+            }
+            current.subject_ids = Array.from(new Set([...current.subject_ids, subjectId]));
+            grouped.set(classId, current);
+        });
+        setAssignments(Array.from(grouped.values()));
         setForm({
             employee_code: teacher.employee_code ?? '',
             first_name: teacher.first_name ?? '',
@@ -1289,6 +1304,11 @@ export function TeachersPage() {
             Object.entries(form).forEach(([key, value]) => {
                 if (value !== '' && (key !== 'salary' || canViewSalary)) body.append(key, value);
             });
+            body.append('assignments', JSON.stringify(assignments.map((assignment) => ({
+                school_class_id: Number(assignment.school_class_id),
+                section_ids: assignment.section_ids.map(Number),
+                subject_ids: assignment.subject_ids.map(Number),
+            })).filter((assignment) => Number.isFinite(assignment.school_class_id))));
             if (photo) body.append('photo', photo);
             if (editing) {
                 await api.post(`/api/institution/teachers/${editing.id}`, body);
@@ -1320,7 +1340,7 @@ export function TeachersPage() {
 
     return (
         <div className="space-y-5">
-            <nav className="flex items-center gap-2 text-xs text-slate-500"><span>Dashboard</span><span>/</span><span className="font-medium text-slate-700">Teachers</span></nav>
+
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div><h1 className="text-2xl font-semibold tracking-tight text-slate-900">Teacher Management</h1><p className="mt-1 text-sm text-slate-500">Manage teacher profiles, employment details, and academic assignments.</p></div>
                 {canCreate && <button type="button" onClick={openCreate} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800"><UserPlus className="size-4" />Add Teacher</button>}
@@ -1341,22 +1361,21 @@ export function TeachersPage() {
 
             <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="grid gap-3 border-b border-slate-100 p-4 md:grid-cols-[minmax(220px,1fr)_180px_180px_180px_auto]">
-                    <label className="relative"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, employee ID, or phone" className="h-10 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" /></label>
+                    <label className="relative"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or phone" className="h-10 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" /></label>
                     <select value={filters.subject_id} onChange={(event) => setFilters({ ...filters, subject_id: event.target.value })} className="h-10 rounded-lg border border-slate-200 px-3 text-sm"><option value="">All subjects</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}</select>
                     <select value={filters.school_class_id} onChange={(event) => setFilters({ ...filters, school_class_id: event.target.value })} className="h-10 rounded-lg border border-slate-200 px-3 text-sm"><option value="">All classes</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
                     <select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })} className="h-10 rounded-lg border border-slate-200 px-3 text-sm"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
                     <button type="button" onClick={resetFilters} className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50">Clear all</button>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-2 text-sm text-slate-600"><FilterIcon className="size-4" /><span>{page?.total ?? 0} teachers</span></div><div className="flex items-center gap-2"><select value={sort} onChange={(event) => setSort(event.target.value)} className="h-9 rounded-lg border border-slate-200 px-2 text-sm"><option value="name">Sort: Name</option><option value="joining_date">Sort: Joining date</option></select><select value={direction} onChange={(event) => setDirection(event.target.value)} className="h-9 rounded-lg border border-slate-200 px-2 text-sm"><option value="asc">Ascending</option><option value="desc">Descending</option></select><select value={perPage} onChange={(event) => setPerPage(Number(event.target.value))} className="h-9 rounded-lg border border-slate-200 px-2 text-sm"><option value={10}>10 / page</option><option value={25}>25 / page</option><option value={50}>50 / page</option><option value={100}>100 / page</option></select></div></div>
-                <div className="overflow-x-auto"><table className="w-full min-w-[1100px] text-left"><thead className="border-y border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500"><tr>{['Profile','Employee ID','Contact','Gender','Qualification','Assigned Subjects','Assigned Classes','Status','Actions'].map((heading)=><th key={heading} className="px-4 py-3">{heading}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">
-                    {loading ? Array.from({ length: 5 }).map((_, index)=><tr key={index}><td colSpan={9} className="px-4 py-4"><div className="h-10 animate-pulse rounded-lg bg-slate-100" /></td></tr>) : (page?.data ?? []).map((teacher)=>{
+                <div className="overflow-x-auto"><table className="w-full min-w-[1000px] text-left"><thead className="border-y border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500"><tr>{['Profile','Contact','Gender','Qualification','Assigned Subjects','Assigned Classes','Status','Actions'].map((heading)=><th key={heading} className="px-4 py-3">{heading}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">
+                    {loading ? Array.from({ length: 5 }).map((_, index)=><tr key={index}><td colSpan={8} className="px-4 py-4"><div className="h-10 animate-pulse rounded-lg bg-slate-100" /></td></tr>) : (page?.data ?? []).map((teacher)=>{
                         const assignments = teacher.class_subjects ?? [];
                         const subjectNames = Array.from(new Set(assignments.map((item)=>item.subject?.name).filter(Boolean)));
                         const classNames = Array.from(new Set(assignments.map((item)=>item.school_class?.name).filter(Boolean)));
                         return (
                             <tr key={teacher.id} className="transition hover:bg-slate-50/70">
                                 <td className="px-4 py-3"><div className="flex items-center gap-3"><div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-semibold text-indigo-700">{teacher.first_name[0]}{teacher.last_name[0]}</div><div><p className="font-semibold text-slate-900">{teacher.first_name} {teacher.last_name}</p><p className="text-xs text-slate-500">{teacher.department || 'No department'}</p></div></div></td>
-                                <td className="px-4 py-3 text-sm font-medium text-slate-700">{teacher.employee_code}</td>
                                 <td className="px-4 py-3"><p className="text-sm text-slate-700">{teacher.phone || '-'}</p><p className="mt-0.5 max-w-[180px] truncate text-xs text-slate-500">{teacher.email || '-'}</p></td>
                                 <td className="px-4 py-3 text-sm text-slate-600">{teacher.gender ? teacher.gender.replace(/\b\w/g,(c)=>c.toUpperCase()) : '-'}</td>
                                 <td className="px-4 py-3 text-sm text-slate-600">{teacher.qualification || '-'}</td>
@@ -1386,7 +1405,7 @@ export function TeachersPage() {
                             </tr>
                         );
                     })}
-                    {!loading && (page?.data.length ?? 0) === 0 && <tr><td colSpan={9} className="px-4 py-16 text-center"><Users className="mx-auto size-8 text-slate-300" /><p className="mt-2 font-medium text-slate-700">No teachers found</p><p className="mt-1 text-sm text-slate-500">Try changing your search or filters.</p></td></tr>}
+                    {!loading && (page?.data.length ?? 0) === 0 && <tr><td colSpan={8} className="px-4 py-16 text-center"><Users className="mx-auto size-8 text-slate-300" /><p className="mt-2 font-medium text-slate-700">No teachers found</p><p className="mt-1 text-sm text-slate-500">Try changing your search or filters.</p></td></tr>}
                 </tbody></table></div>
                 <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm text-slate-600"><span>Page {page?.current_page ?? 1} of {page?.last_page ?? 1}</span><div className="flex gap-2"><button type="button" disabled={(page?.current_page ?? 1)<=1} onClick={()=>setCurrent((value)=>value-1)} className="h-9 rounded-lg border border-slate-200 px-3 disabled:opacity-40">Previous</button><button type="button" disabled={(page?.current_page ?? 1)>= (page?.last_page ?? 1)} onClick={()=>setCurrent((value)=>value+1)} className="h-9 rounded-lg border border-slate-200 px-3 disabled:opacity-40">Next</button></div></div>
             </section>
@@ -1409,7 +1428,6 @@ export function TeachersPage() {
                                         <label className="md:col-span-3"><span className="mb-1 block text-xs font-medium text-slate-600">Address</span><textarea rows={2} value={form.address} onChange={(event)=>setForm({...form,address:event.target.value})} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15" /></label>
                                     </div></section>
                                     <section className="rounded-xl border border-slate-200 p-5"><h3 className="mb-4 text-sm font-semibold text-slate-900">Professional Information</h3><div className="grid gap-4 md:grid-cols-3">
-                                        <label><span className="mb-1 block text-xs font-medium text-slate-600">Employee ID</span><input value={form.employee_code} onChange={(event)=>setForm({...form,employee_code:event.target.value})} placeholder="Auto-generated" className={inputClass} /></label>
                                         <label><span className="mb-1 block text-xs font-medium text-slate-600">Qualification</span><input value={form.qualification} onChange={(event)=>setForm({...form,qualification:event.target.value})} className={inputClass} /></label>
                                         <label><span className="mb-1 block text-xs font-medium text-slate-600">Specialization</span><input value={form.specialization} onChange={(event)=>setForm({...form,specialization:event.target.value})} className={inputClass} /></label>
                                         <label><span className="mb-1 block text-xs font-medium text-slate-600">Department</span><input value={form.department} onChange={(event)=>setForm({...form,department:event.target.value})} className={inputClass} /></label>
@@ -1418,6 +1436,70 @@ export function TeachersPage() {
                                         {canViewSalary && <label><span className="mb-1 block text-xs font-medium text-slate-600">Salary</span><input type="number" min="0" value={form.salary} onChange={(event)=>setForm({...form,salary:event.target.value})} className={inputClass} /></label>}
                                         <label><span className="mb-1 block text-xs font-medium text-slate-600">Employment Status</span><select value={form.status} onChange={(event)=>setForm({...form,status:event.target.value})} className={inputClass}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
                                     </div></section>
+                                    <section className="rounded-xl border border-slate-200 p-5">
+                                        <div className="mb-4 flex items-center justify-between gap-3">
+                                            <div>
+                                                <h3 className="text-sm font-semibold text-slate-900">Academic Assignment</h3>
+                                                <p className="mt-1 text-xs text-slate-500">Assign this teacher to classes and subjects.</p>
+                                            </div>
+                                            <button type="button" onClick={() => setAssignments((current) => [...current, { school_class_id: '', section_ids: [], subject_ids: [] }])} className="h-9 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition hover:bg-blue-100">+ Add Assignment</button>
+                                        </div>
+                                        {assignments.length === 0 ? (
+                                            <p className="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-500">No academic assignments added.</p>
+                                        ) : (
+                                            <div className="space-y-3">
+                                                {assignments.map((assignment, index) => {
+                                                    const selectedClass = classes.find((item) => String(item.id) === assignment.school_class_id);
+                                                    return (
+                                                        <div key={index} className="rounded-xl border border-slate-200 p-4">
+                                                            <div className="grid gap-4 md:grid-cols-[220px_1fr]">
+                                                                <label>
+                                                                    <span className="mb-1 block text-xs font-medium text-slate-600">Class</span>
+                                                                    <select value={assignment.school_class_id} onChange={(event) => setAssignments((current) => current.map((item, itemIndex) => itemIndex === index ? { school_class_id: event.target.value, section_ids: [], subject_ids: [] } : item))} className={inputClass}>
+                                                                        <option value="">Select class</option>
+                                                                        {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                                                                    </select>
+                                                                </label>
+                                                                <div>
+                                                                    <span className="mb-1 block text-xs font-medium text-slate-600">Sections</span>
+                                                                    {selectedClass?.sections?.length ? (
+                                                                        <div className="flex flex-wrap gap-2">
+                                                                            {selectedClass.sections.map((section) => {
+                                                                                const checked = assignment.section_ids.includes(String(section.id));
+                                                                                return (
+                                                                                    <label key={section.id} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs ${checked ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600'}`}>
+                                                                                        <input type="checkbox" checked={checked} onChange={(event) => setAssignments((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, section_ids: event.target.checked ? [...item.section_ids, String(section.id)] : item.section_ids.filter((id) => id !== String(section.id)) } : item))} className="accent-blue-700" />
+                                                                                        {section.name}
+                                                                                    </label>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    ) : <p className="py-2 text-xs text-slate-400">Select a class to view sections.</p>}
+                                                                </div>
+                                                            </div>
+                                                            <div className="mt-4">
+                                                                <span className="mb-1 block text-xs font-medium text-slate-600">Subjects</span>
+                                                                <div className="flex flex-wrap gap-2">
+                                                                    {subjects.map((subject) => {
+                                                                        const checked = assignment.subject_ids.includes(String(subject.id));
+                                                                        return (
+                                                                            <label key={subject.id} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs ${checked ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600'}`}>
+                                                                                <input type="checkbox" checked={checked} onChange={(event) => setAssignments((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, subject_ids: event.target.checked ? [...item.subject_ids, String(subject.id)] : item.subject_ids.filter((id) => id !== String(subject.id)) } : item))} className="accent-blue-700" />
+                                                                                {subject.name}
+                                                                            </label>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            </div>
+                                                            <div className="mt-3 flex justify-end">
+                                                                <button type="button" onClick={() => setAssignments((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="text-xs font-medium text-rose-600 hover:text-rose-700">Remove assignment</button>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </section>
                                 </div>
                             </form>
                             <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4"><button type="button" onClick={() => setOpen(false)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700">Cancel</button><button type="submit" form="teacher-form" disabled={saving} className="h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Teacher'}</button></div>
@@ -1428,7 +1510,7 @@ export function TeachersPage() {
 
             {viewing && (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setViewing(null); }}>
-                    <motion.div initial={{ y: 12, scale: .98 }} animate={{ y: 0, scale: 1 }} className="w-full max-w-3xl rounded-2xl bg-white shadow-2xl"><div className="flex items-start justify-between border-b border-slate-100 p-6"><div className="flex items-center gap-4"><div className="flex size-16 items-center justify-center rounded-full bg-indigo-100 text-xl font-semibold text-indigo-700">{viewing.first_name[0]}{viewing.last_name[0]}</div><div><h2 className="text-xl font-semibold text-slate-900">{viewing.first_name} {viewing.last_name}</h2><p className="mt-1 text-sm text-slate-500">{viewing.employee_code} · {viewing.department || 'No department'}</p></div></div><button type="button" onClick={() => setViewing(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-5" /></button></div><div className="grid max-h-[70vh] gap-5 overflow-y-auto p-6 md:grid-cols-2"><div className="space-y-3 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-slate-900">Personal Details</h3><TeacherDetail icon={Phone} label="Phone" value={viewing.phone} /><TeacherDetail icon={Mail} label="Email" value={viewing.email} /><TeacherDetail icon={MapPin} label="Address" value={viewing.address} /><TeacherDetail icon={CalendarDays} label="Date of Birth" value={viewing.date_of_birth?.slice(0,10)} /><TeacherDetail icon={UserRound} label="Gender" value={viewing.gender} /></div><div className="space-y-3 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-slate-900">Employment</h3><TeacherDetail icon={Award} label="Qualification" value={viewing.qualification} /><TeacherDetail icon={BriefcaseBusiness} label="Specialization" value={viewing.specialization} /><TeacherDetail icon={CalendarDays} label="Joining Date" value={viewing.joining_date?.slice(0,10)} /><TeacherDetail icon={Users} label="Employment Type" value={viewing.employment_type?.replace('_',' ')} /><TeacherDetail icon={UserCheck} label="Status" value={viewing.status === 'active' ? 'Active' : 'Inactive'} /></div><div className="md:col-span-2 rounded-xl border border-slate-200 p-4"><h3 className="mb-3 font-semibold text-slate-900">Academic Assignment</h3><div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-medium text-slate-500">Classes</p><p className="mt-1 text-sm text-slate-800">{Array.from(new Set((viewing.class_subjects ?? []).map((item)=>item.school_class?.name).filter(Boolean))).join(', ') || '-'}</p></div><div><p className="text-xs font-medium text-slate-500">Subjects</p><p className="mt-1 text-sm text-slate-800">{Array.from(new Set((viewing.class_subjects ?? []).map((item)=>item.subject?.name).filter(Boolean))).join(', ') || '-'}</p></div></div></div></div></motion.div>
+                    <motion.div initial={{ y: 12, scale: .98 }} animate={{ y: 0, scale: 1 }} className="w-full max-w-3xl rounded-2xl bg-white shadow-2xl"><div className="flex items-start justify-between border-b border-slate-100 p-6"><div className="flex items-center gap-4"><div className="flex size-16 items-center justify-center rounded-full bg-indigo-100 text-xl font-semibold text-indigo-700">{viewing.first_name[0]}{viewing.last_name[0]}</div><div><h2 className="text-xl font-semibold text-slate-900">{viewing.first_name} {viewing.last_name}</h2>                    <p className="mt-1 text-sm text-slate-500">{viewing.department || 'No department'}</p></div></div><button type="button" onClick={() => setViewing(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-5" /></button></div><div className="grid max-h-[70vh] gap-5 overflow-y-auto p-6 md:grid-cols-2"><div className="space-y-3 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-slate-900">Personal Details</h3><TeacherDetail icon={Phone} label="Phone" value={viewing.phone} /><TeacherDetail icon={Mail} label="Email" value={viewing.email} /><TeacherDetail icon={MapPin} label="Address" value={viewing.address} /><TeacherDetail icon={CalendarDays} label="Date of Birth" value={viewing.date_of_birth?.slice(0,10)} /><TeacherDetail icon={UserRound} label="Gender" value={viewing.gender} /></div><div className="space-y-3 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-slate-900">Employment</h3><TeacherDetail icon={Award} label="Qualification" value={viewing.qualification} /><TeacherDetail icon={BriefcaseBusiness} label="Specialization" value={viewing.specialization} /><TeacherDetail icon={CalendarDays} label="Joining Date" value={viewing.joining_date?.slice(0,10)} /><TeacherDetail icon={Users} label="Employment Type" value={viewing.employment_type?.replace('_',' ')} /><TeacherDetail icon={UserCheck} label="Status" value={viewing.status === 'active' ? 'Active' : 'Inactive'} /></div><div className="md:col-span-2 rounded-xl border border-slate-200 p-4"><h3 className="mb-3 font-semibold text-slate-900">Academic Assignment</h3><div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-medium text-slate-500">Classes</p><p className="mt-1 text-sm text-slate-800">{Array.from(new Set((viewing.class_subjects ?? []).map((item)=>item.school_class?.name).filter(Boolean))).join(', ') || '-'}</p></div><div><p className="text-xs font-medium text-slate-500">Subjects</p><p className="mt-1 text-sm text-slate-800">{Array.from(new Set((viewing.class_subjects ?? []).map((item)=>item.subject?.name).filter(Boolean))).join(', ') || '-'}</p></div></div></div></div></motion.div>
                 </motion.div>
             )}
 
