@@ -3578,7 +3578,9 @@ function PasswordForm() {
             {message && <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{message}</p>}
             {error && <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
             <form onSubmit={submit} className="grid gap-4">
-                <PasswordField name="current_password" label="Current password" autoComplete="current-password" />
+<div className="w-64 max-w-full">
+                    <PasswordField name="current_password" label="Current password" autoComplete="current-password" />
+                </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                     <PasswordField name="password" label="New password" autoComplete="new-password" minLength={8} />
                     <PasswordField name="password_confirmation" label="Confirm new password" autoComplete="new-password" />
