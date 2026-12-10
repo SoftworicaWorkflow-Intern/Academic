@@ -3545,23 +3545,70 @@ export function InstitutionUsersPage() {
 }
 
 function PasswordForm() {
+    const [current, setCurrent] = useState('');
+    const [next, setNext] = useState('');
+    const [confirm, setConfirm] = useState('');
+    const [showCurrent, setShowCurrent] = useState(false);
+    const [showNext, setShowNext] = useState(false);
+    const [showConfirm, setShowConfirm] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
+    const requirements = [
+        { label: 'At least 8 characters', met: next.length >= 8 },
+        { label: 'At least one uppercase letter', met: /[A-Z]/.test(next) },
+        { label: 'At least one lowercase letter', met: /[a-z]/.test(next) },
+        { label: 'At least one number', met: /[0-9]/.test(next) },
+        { label: 'At least one special character', met: /[^A-Za-z0-9]/.test(next) },
+    ];
+    const strengthScore = requirements.filter((r) => r.met).length;
+    const strengthLabel = strengthScore <= 2 ? 'Weak' : strengthScore <= 4 ? 'Medium' : 'Strong';
+    const strengthColor = strengthScore <= 2 ? 'bg-rose-500' : strengthScore <= 4 ? 'bg-amber-500' : 'bg-emerald-500';
+    const matches = next.length > 0 && next === confirm;
+    const mismatch = confirm.length > 0 && next !== confirm;
+    const sameAsCurrent = current.length > 0 && next.length > 0 && current === next;
+
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        const form = event.currentTarget;
-        const payload = Object.fromEntries(new FormData(form).entries());
         setMessage(null);
         setError(null);
+        if (!requirements.every((r) => r.met)) {
+            setError('New password does not meet all requirements.');
+            return;
+        }
+        if (next !== confirm) {
+            setError('Passwords do not match.');
+            return;
+        }
+        if (sameAsCurrent) {
+            setError('New password must be different from current password.');
+            return;
+        }
+        setSubmitting(true);
         try {
-            const { data } = await api.put<{ message: string }>('/api/password', payload);
+            const { data } = await api.put<{ message: string }>('/api/password', {
+                current_password: current,
+                password: next,
+                password_confirmation: confirm,
+            });
             setMessage(data.message);
-            setError(null);
-            form.reset();
+            setCurrent('');
+            setNext('');
+            setConfirm('');
         } catch (reason: unknown) {
             setError(getErrorMessage(reason, 'Unable to change the password.'));
+        } finally {
+            setSubmitting(false);
         }
+    }
+
+    function cancel() {
+        setCurrent('');
+        setNext('');
+        setConfirm('');
+        setMessage(null);
+        setError(null);
     }
 
     return (
@@ -3571,24 +3618,106 @@ function PasswordForm() {
                     <KeyRound className="size-5" />
                 </div>
                 <div>
-                    <h2 className="font-semibold text-slate-900">Change password</h2>
-                    <p className="mt-1 text-sm text-slate-500">Use a strong password with at least 8 characters.</p>
+                    <h2 className="font-semibold text-slate-900">Account Security</h2>
+                    <p className="mt-1 text-sm text-slate-500">Manage your password and keep your school account secure.</p>
                 </div>
             </div>
             {message && <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{message}</p>}
             {error && <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
-            <form onSubmit={submit} className="grid gap-4">
-<div className="w-64 max-w-full">
-                    <PasswordField name="current_password" label="Current password" autoComplete="current-password" />
+            <form onSubmit={submit} className="space-y-4">
+                <label className="block text-sm">
+                    <span className="mb-1.5 block font-medium text-slate-700">Current password</span>
+                    <span className="relative block">
+                        <input
+                            type={showCurrent ? 'text' : 'password'}
+                            value={current}
+                            onChange={(e) => setCurrent(e.target.value)}
+                            autoComplete="current-password"
+                            required
+                            className={`${inputClass} pr-12`}
+                        />
+                        <button type="button" onClick={() => setShowCurrent((v) => !v)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-700">
+                            {showCurrent ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </button>
+                    </span>
+                </label>
+
+                <label className="block text-sm">
+                    <span className="mb-1.5 block font-medium text-slate-700">New password</span>
+                    <span className="relative block">
+                        <input
+                            type={showNext ? 'text' : 'password'}
+                            value={next}
+                            onChange={(e) => setNext(e.target.value)}
+                            autoComplete="new-password"
+                            required
+                            minLength={8}
+                            className={`${inputClass} pr-12`}
+                        />
+                        <button type="button" onClick={() => setShowNext((v) => !v)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-700">
+                            {showNext ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </button>
+                    </span>
+                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div className={`h-full ${strengthColor} transition-all`} style={{ width: `${(strengthScore / 5) * 100}%` }} />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">Strength: {next ? strengthLabel : '—'}</p>
+                    <ul className="mt-2 space-y-1 text-xs">
+                        {requirements.map((r) => (
+                            <li key={r.label} className={r.met ? 'text-emerald-700' : 'text-slate-500'}>
+                                {r.met ? '✓' : '•'} {r.label}
+                            </li>
+                        ))}
+                    </ul>
+                    {sameAsCurrent && <p className="mt-1 text-xs text-rose-600">New password must be different from current password.</p>}
+                </label>
+
+                <label className="block text-sm">
+                    <span className="mb-1.5 block font-medium text-slate-700">Confirm new password</span>
+                    <span className="relative block">
+                        <input
+                            type={showConfirm ? 'text' : 'password'}
+                            value={confirm}
+                            onChange={(e) => setConfirm(e.target.value)}
+                            autoComplete="new-password"
+                            required
+                            className={`${inputClass} pr-12`}
+                        />
+                        <button type="button" onClick={() => setShowConfirm((v) => !v)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-700">
+                            {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </button>
+                    </span>
+                    {mismatch && <p className="mt-1 text-xs text-rose-600">Passwords do not match.</p>}
+                    {matches && <p className="mt-1 text-xs text-emerald-700">Passwords match.</p>}
+                </label>
+
+                <div className="flex gap-2 pt-2">
+                    <button
+                        type="submit"
+                        disabled={submitting}
+                        className="h-11 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 disabled:opacity-60"
+                    >
+                        {submitting ? 'Updating...' : 'Update password'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={cancel}
+                        className="h-11 rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                        Cancel
+                    </button>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <PasswordField name="password" label="New password" autoComplete="new-password" minLength={8} />
-                    <PasswordField name="password_confirmation" label="Confirm new password" autoComplete="new-password" />
-                </div>
-                <button className="mt-1 h-11 w-fit rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
-                    Update password
-                </button>
             </form>
+
+            <div className="mt-6 rounded-xl bg-slate-50 p-4 text-xs text-slate-600">
+                <p className="font-semibold text-slate-700">Security tips</p>
+                <ul className="mt-2 list-disc space-y-1 pl-4">
+                    <li>Keep your password private.</li>
+                    <li>Never share your login credentials.</li>
+                    <li>Use a unique and strong password.</li>
+                    <li>Log out when using a shared computer.</li>
+                </ul>
+            </div>
         </Panel>
     );
 }
