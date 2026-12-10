@@ -3618,7 +3618,7 @@ function PasswordForm() {
                     <KeyRound className="size-5" />
                 </div>
                 <div>
-                    <h2 className="font-semibold text-slate-900">Account Security</h2>
+                    <h2 className="font-semibold text-slate-900">Security & Password</h2>
                     <p className="mt-1 text-sm text-slate-500">Manage your password and keep your school account secure.</p>
                 </div>
             </div>
