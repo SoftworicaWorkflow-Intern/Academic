@@ -16,12 +16,10 @@ export function InstitutionSidebar({
     items,
     collapsed,
     onNavigate,
-    searchQuery,
 }: {
     items: NavItem[];
     collapsed: boolean;
     onNavigate: () => void;
-    searchQuery: string;
 }) {
     const location = useLocation();
     const currentPath = location.pathname + location.search;
@@ -51,8 +49,7 @@ export function InstitutionSidebar({
                         const Icon = item.icon;
                         const activeChild = item.children?.some((child) => isActive(currentPath, child.to, paths)) ?? false;
                         const active = isActive(currentPath, item.to, paths) || activeChild;
-                        const expanded = openItems.includes(item.to)
-                            || Boolean(searchQuery && item.children?.length);
+                        const expanded = openItems.includes(item.to);
 
                         return (
                             <div key={item.to}>
@@ -63,8 +60,8 @@ export function InstitutionSidebar({
                                             aria-label={`${expanded ? 'Collapse' : 'Expand'} ${item.label}`}
                                             aria-expanded={expanded}
                                             onClick={() => setOpenItems((current) => current.includes(item.to)
-                                                ? current.filter((to) => to !== item.to)
-                                                : [...current, item.to])}
+                                                ? []
+                                                : [item.to])}
                                             className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium"
                                         >
                                             {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
@@ -190,7 +187,7 @@ export function AppSidebar({
                             type="button"
                             aria-expanded={expanded}
                             title={collapsed ? group.label : undefined}
-                            onClick={() => setOpenGroups((current) => current.includes(group.label) ? current.filter((label) => label !== group.label) : [...current, group.label])}
+                            onClick={() => setOpenGroups((current) => current.includes(group.label) ? [] : [group.label])}
                             className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors ${groupActive ? 'bg-blue-50/70 text-blue-800' : 'text-slate-700 hover:bg-slate-100'}`}
                         >
                             <Icon className="size-4 shrink-0" />
@@ -226,7 +223,7 @@ export function AppSidebar({
                                                         <Link to={item.to} onClick={onNavigate} aria-current={active ? 'page' : undefined} className={`min-w-0 flex-1 truncate px-3 py-2 text-sm transition-colors ${active ? 'font-medium text-blue-800' : 'text-slate-600 hover:text-slate-900'}`}>
                                                             {item.label}
                                                         </Link>
-                                                        <button type="button" aria-label={`Toggle ${item.label}`} aria-expanded={itemExpanded} onClick={() => setOpenItems((current) => current.includes(item.to) ? current.filter((to) => to !== item.to) : [...current, item.to])} className="rounded-md p-1 text-slate-400 hover:bg-slate-100">
+                                                        <button type="button" aria-label={`Toggle ${item.label}`} aria-expanded={itemExpanded} onClick={() => setOpenItems((current) => current.includes(item.to) ? [] : [item.to])} className="rounded-md p-1 text-slate-400 hover:bg-slate-100">
                                                             <ChevronDown className={`size-4 transition-transform ${itemExpanded ? 'rotate-180' : ''}`} />
                                                         </button>
                                                     </div>

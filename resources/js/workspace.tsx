@@ -311,7 +311,7 @@ function Shell({
                     </div>
                 </div>}
                 {audience === 'institution'
-                    ? <InstitutionSidebar items={filteredInstitutionNavigation} collapsed={sidebarCollapsed} onNavigate={() => setOpen(false)} searchQuery={normalizedQuery} />
+                    ? <InstitutionSidebar items={filteredInstitutionNavigation} collapsed={sidebarCollapsed} onNavigate={() => setOpen(false)} />
                     : <AppSidebar groups={filtered} collapsed={collapsed} onNavigate={() => setOpen(false)} />}
             </aside>
             <div className="flex min-h-screen min-w-0 flex-1 flex-col">
