@@ -41,6 +41,7 @@ class ProvisionInstitutionRoles
             'staff.delete',
             'staff.manage',
             'staff.salary.view',
+            'staff.activity.view',
             'academics.view',
             'academics.create',
             'academics.edit',

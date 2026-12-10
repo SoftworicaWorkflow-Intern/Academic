@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureInstitutionContext;
 use App\Http\Middleware\EnsureModulePermission;
 use App\Http\Middleware\EnsurePlatformContext;
+use App\Http\Middleware\TrackInstitutionActivity;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'institution.context' => EnsureInstitutionContext::class,
             'module.permission' => EnsureModulePermission::class,
             'platform.context' => EnsurePlatformContext::class,
+            'activity.track' => TrackInstitutionActivity::class,
             'permission' => PermissionMiddleware::class,
             'role' => RoleMiddleware::class,
         ]);

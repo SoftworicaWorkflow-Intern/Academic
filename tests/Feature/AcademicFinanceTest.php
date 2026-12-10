@@ -210,6 +210,342 @@ class AcademicFinanceTest extends TestCase
         ]);
     }
 
+    public function test_school_admin_can_create_teacher_without_an_employee_code(): void
+    {
+        $campus = $this->campus('institution-admin');
+        Sanctum::actingAs($campus['user']);
+
+        $response = $this->postJson('/api/institution/teachers', [
+            'first_name' => 'Asha',
+            'last_name' => 'Rai',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.first_name', 'Asha');
+
+        $employeeCode = $response->json('data.employee_code');
+        $this->assertNotEmpty($employeeCode);
+        $this->assertDatabaseHas('teachers', [
+            'institution_id' => $campus['institution']->id,
+            'employee_code' => $employeeCode,
+            'first_name' => 'Asha',
+            'last_name' => 'Rai',
+        ]);
+    }
+
+    public function test_attendance_summary_shows_status_counts_for_each_class_on_the_selected_date(): void
+    {
+        $campus = $this->campus('institution-admin');
+        $firstClass = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 8',
+        ]);
+        $secondClass = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 9',
+        ]);
+        $presentStudent = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $firstClass->id,
+            'admission_number' => 'A-001',
+            'first_name' => 'Asha',
+            'last_name' => 'Rai',
+        ]);
+        $absentStudent = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $firstClass->id,
+            'admission_number' => 'A-002',
+            'first_name' => 'Hari',
+            'last_name' => 'Shah',
+        ]);
+        $lateStudent = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $firstClass->id,
+            'admission_number' => 'A-003',
+            'first_name' => 'Mina',
+            'last_name' => 'Gurung',
+        ]);
+        $unmarkedStudent = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $secondClass->id,
+            'admission_number' => 'B-001',
+            'first_name' => 'Nima',
+            'last_name' => 'Karki',
+        ]);
+        $otherCampus = $this->campus('institution-admin');
+        $otherClass = SchoolClass::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'name' => 'Grade 8',
+        ]);
+        $otherStudent = Student::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'school_class_id' => $otherClass->id,
+            'admission_number' => 'A-001',
+            'first_name' => 'Other',
+            'last_name' => 'Student',
+        ]);
+        Sanctum::actingAs($otherCampus['user']);
+
+        $this->postJson('/api/institution/attendance', [
+            'student_id' => $otherStudent->id,
+            'attended_on' => '2026-12-09',
+            'status' => 'present',
+        ])->assertOk();
+
+        Sanctum::actingAs($campus['user']);
+
+        foreach ([
+            [$presentStudent, 'present', '2026-12-09'],
+            [$absentStudent, 'absent', '2026-12-09'],
+            [$lateStudent, 'late', '2026-12-09'],
+            [$unmarkedStudent, 'present', '2026-12-08'],
+        ] as [$student, $status, $date]) {
+            $this->postJson('/api/institution/attendance', [
+                'student_id' => $student->id,
+                'attended_on' => $date,
+                'status' => $status,
+            ])->assertOk();
+        }
+
+        $response = $this->getJson('/api/institution/attendance?date=2026-12-09');
+
+        $response->assertOk()
+            ->assertJsonPath('class_summaries.0.name', 'Grade 8')
+            ->assertJsonPath('class_summaries.0.students_total', 3)
+            ->assertJsonPath('class_summaries.0.marked_total', 3)
+            ->assertJsonPath('class_summaries.0.present', 1)
+            ->assertJsonPath('class_summaries.0.absent', 1)
+            ->assertJsonPath('class_summaries.0.late', 1)
+            ->assertJsonPath('class_summaries.0.unmarked', 0)
+            ->assertJsonPath('class_summaries.1.name', 'Grade 9')
+            ->assertJsonPath('class_summaries.1.students_total', 1)
+            ->assertJsonPath('class_summaries.1.marked_total', 0)
+            ->assertJsonPath('class_summaries.1.unmarked', 1);
+    }
+
+    public function test_attendance_report_filters_records_and_summary_by_class_and_section(): void
+    {
+        $campus = $this->campus('institution-admin');
+        $class = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 8',
+        ]);
+        $firstSection = Section::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'name' => 'Section A',
+        ]);
+        $secondSection = Section::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'name' => 'Section B',
+        ]);
+        $otherClassInCampus = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 9',
+        ]);
+        $otherClassSection = Section::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $otherClassInCampus->id,
+            'name' => 'Section A',
+        ]);
+        $firstStudent = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'section_id' => $firstSection->id,
+            'admission_number' => 'A-001',
+            'first_name' => 'Asha',
+            'last_name' => 'Rai',
+            'status' => 'active',
+        ]);
+        $secondStudent = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'section_id' => $secondSection->id,
+            'admission_number' => 'B-001',
+            'first_name' => 'Hari',
+            'last_name' => 'Shah',
+            'status' => 'active',
+        ]);
+        $otherClassStudent = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $otherClassInCampus->id,
+            'section_id' => $otherClassSection->id,
+            'admission_number' => 'C-001',
+            'first_name' => 'Mina',
+            'last_name' => 'Gurung',
+            'status' => 'active',
+        ]);
+        $otherCampus = $this->campus('institution-admin');
+        $otherClass = SchoolClass::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'name' => 'Other campus class',
+        ]);
+        $otherSection = Section::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'school_class_id' => $otherClass->id,
+            'name' => 'Other campus section',
+        ]);
+        Sanctum::actingAs($campus['user']);
+
+        foreach ([$firstStudent, $secondStudent, $otherClassStudent] as $student) {
+            $this->postJson('/api/institution/attendance', [
+                'student_id' => $student->id,
+                'attended_on' => '2026-12-09',
+                'status' => 'present',
+            ])->assertOk();
+        }
+
+        $response = $this->getJson('/api/institution/attendance?date=2026-12-09&school_class_id='.$class->id.'&section_id='.$firstSection->id);
+
+        $response->assertOk()
+            ->assertJsonPath('data.0.student.first_name', 'Asha')
+            ->assertJsonPath('data.0.student.section.name', 'Section A')
+            ->assertJsonPath('class_summaries.0.students_total', 1)
+            ->assertJsonPath('class_summaries.0.marked_total', 1)
+            ->assertJsonPath('class_summaries.0.present', 1)
+            ->assertJsonPath('class_summaries.0.unmarked', 0)
+            ->assertJsonPath('class_options.0.id', $class->id)
+            ->assertJsonPath('class_options.0.sections.0.name', 'Section A');
+        $this->assertSame(
+            [$class->id, $otherClassInCampus->id],
+            array_column($response->json('class_options'), 'id'),
+        );
+
+        $this->getJson('/api/institution/attendance?date=2026-12-09&school_class_id='.$class->id)
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonCount(1, 'class_summaries')
+            ->assertJsonPath('class_summaries.0.name', 'Grade 8');
+
+        $this->getJson('/api/institution/attendance?school_class_id='.$otherClass->id)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['school_class_id']);
+
+        $this->getJson('/api/institution/attendance?school_class_id='.$class->id.'&section_id='.$secondSection->id)
+            ->assertOk()
+            ->assertJsonPath('data.0.student.first_name', 'Hari')
+            ->assertJsonPath('class_summaries.0.students_total', 1);
+
+        $this->getJson('/api/institution/attendance?school_class_id='.$class->id.'&section_id='.$otherSection->id)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['section_id']);
+    }
+
+    public function test_school_admin_can_mark_attendance_for_a_class_section_in_one_request(): void
+    {
+        $campus = $this->campus('institution-admin');
+        $class = SchoolClass::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Grade 8',
+        ]);
+        $section = Section::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'name' => 'Section A',
+        ]);
+        $otherSection = Section::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'name' => 'Section B',
+        ]);
+        $firstStudent = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'section_id' => $section->id,
+            'admission_number' => 'A-001',
+            'first_name' => 'Asha',
+            'last_name' => 'Rai',
+            'status' => 'active',
+        ]);
+        $secondStudent = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'section_id' => $section->id,
+            'admission_number' => 'A-002',
+            'first_name' => 'Hari',
+            'last_name' => 'Shah',
+            'status' => 'active',
+        ]);
+        $otherSectionStudent = Student::query()->create([
+            'institution_id' => $campus['institution']->id,
+            'school_class_id' => $class->id,
+            'section_id' => $otherSection->id,
+            'admission_number' => 'B-001',
+            'first_name' => 'Mina',
+            'last_name' => 'Gurung',
+            'status' => 'active',
+        ]);
+        $otherCampus = $this->campus('institution-admin');
+        $otherStudent = Student::query()->create([
+            'institution_id' => $otherCampus['institution']->id,
+            'admission_number' => 'X-001',
+            'first_name' => 'Other',
+            'last_name' => 'Student',
+            'status' => 'active',
+        ]);
+        Sanctum::actingAs($campus['user']);
+
+        $this->postJson('/api/institution/attendance', [
+            'student_id' => $firstStudent->id,
+            'attended_on' => '2026-12-09',
+            'status' => 'absent',
+        ])->assertOk();
+
+        $this->getJson('/api/institution/attendance?date=2026-12-09&school_class_id='.$class->id.'&section_id='.$section->id)
+            ->assertOk()
+            ->assertJsonCount(2, 'roster')
+            ->assertJsonPath('roster.0.attendance_status', 'absent')
+            ->assertJsonPath('roster.1.attendance_status', null);
+
+        $this->postJson('/api/institution/attendance/bulk', [
+            'school_class_id' => $class->id,
+            'section_id' => $section->id,
+            'attended_on' => '2026-12-09',
+            'records' => [
+                ['student_id' => $firstStudent->id, 'status' => 'present'],
+                ['student_id' => $secondStudent->id, 'status' => 'late'],
+            ],
+        ])->assertOk()->assertJsonPath('data.saved_count', 2);
+
+        $this->assertDatabaseHas('attendance_records', [
+            'institution_id' => $campus['institution']->id,
+            'student_id' => $firstStudent->id,
+            'attended_on' => '2026-12-09',
+            'status' => 'present',
+        ]);
+        $this->assertDatabaseHas('attendance_records', [
+            'institution_id' => $campus['institution']->id,
+            'student_id' => $secondStudent->id,
+            'attended_on' => '2026-12-09',
+            'status' => 'late',
+        ]);
+
+        $this->postJson('/api/institution/attendance/bulk', [
+            'school_class_id' => $class->id,
+            'section_id' => $section->id,
+            'attended_on' => '2026-12-09',
+            'records' => [
+                ['student_id' => $otherSectionStudent->id, 'status' => 'present'],
+            ],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['records.0.student_id']);
+
+        $this->postJson('/api/institution/attendance/bulk', [
+            'school_class_id' => $class->id,
+            'section_id' => $section->id,
+            'attended_on' => '2026-12-09',
+            'records' => [
+                ['student_id' => $otherStudent->id, 'status' => 'present'],
+            ],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['records.0.student_id']);
+
+        $this->assertDatabaseMissing('attendance_records', [
+            'institution_id' => $campus['institution']->id,
+            'student_id' => $otherSectionStudent->id,
+            'attended_on' => '2026-12-09',
+        ]);
+    }
+
     public function test_principal_can_view_four_assigned_modules_but_cannot_change_records(): void
     {
         $campus = $this->campus('principal');
@@ -285,6 +621,7 @@ class AcademicFinanceTest extends TestCase
             'attended_on' => now()->toDateString(),
             'status' => 'present',
         ])->assertForbidden();
+        $this->postJson('/api/institution/attendance/bulk', [])->assertForbidden();
         $this->postJson('/api/institution/teachers', [
             'employee_code' => 'T-001',
             'first_name' => 'Hari',

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
 use App\Models\Role;
+use App\Models\Staff;
 use App\Models\User;
 use App\Services\InstitutionContext;
 use App\Services\ProvisionInstitutionRoles;
@@ -136,6 +137,13 @@ class InstitutionUserController extends Controller
             'institution_id' => $institution->getKey(),
         ]);
 
+        if ($previousInstitutionId !== $institution->getKey()) {
+            DB::table('staff')
+                ->where('institution_id', $previousInstitutionId)
+                ->where('user_id', $user->getKey())
+                ->update(['user_id' => null]);
+        }
+
         if ($roleChanged) {
             $this->clearRoles($user, $previousInstitutionId);
             $this->assignRole($user, $institution, $validated['role']);
@@ -186,20 +194,55 @@ class InstitutionUserController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'string', 'min:8'],
             'role' => ['required', 'string', Rule::in($this->assignableInstitutionRoles($institution->getKey()))],
-        ]);
-        $user = User::query()->create([
-            'name' => $validated['name'],
-            'email' => strtolower($validated['email']),
-            'username' => $validated['username'] ?? $this->username($validated['email']),
-            'phone' => $validated['phone'] ?? null,
-            'password' => Hash::make($validated['password']),
-            'institution_id' => $institution->getKey(),
-            'is_active' => true,
+            'staff_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('staff', 'id')->where('institution_id', $institution->getKey()),
+            ],
         ]);
 
-        $this->assignRole($user, $institution, $validated['role']);
+        $user = DB::transaction(function () use ($validated, $institution): User {
+            $user = User::query()->create([
+                'name' => $validated['name'],
+                'email' => strtolower($validated['email']),
+                'username' => $validated['username'] ?? $this->username($validated['email']),
+                'phone' => $validated['phone'] ?? null,
+                'password' => Hash::make($validated['password']),
+                'institution_id' => $institution->getKey(),
+                'is_active' => true,
+            ]);
+
+            $this->assignRole($user, $institution, $validated['role']);
+            $this->syncStaffAccount($user, $institution, $validated['staff_id'] ?? null);
+
+            return $user->load('staff.department');
+        });
 
         return response()->json(['data' => $this->payload($user)], 201);
+    }
+
+    public function staffOptions(InstitutionContext $context): JsonResponse
+    {
+        $staff = Staff::query()
+            ->where('institution_id', $context->id())
+            ->with('department:id,name')
+            ->orderBy('first_name')
+            ->orderBy('last_name')
+            ->get(['id', 'employee_id', 'first_name', 'middle_name', 'last_name', 'department_id']);
+
+        return response()->json([
+            'data' => $staff->map(static fn (Staff $record): array => [
+                'id' => $record->getKey(),
+                'user_id' => $record->user_id,
+                'employee_id' => $record->employee_id,
+                'name' => trim(implode(' ', array_filter([
+                    $record->first_name,
+                    $record->middle_name,
+                    $record->last_name,
+                ]))),
+                'department' => $record->department?->name,
+            ]),
+        ]);
     }
 
     public function updateForInstitution(Request $request, User $user, InstitutionContext $context): JsonResponse
@@ -214,21 +257,34 @@ class InstitutionUserController extends Controller
             'username' => ['nullable', 'string', 'max:100', Rule::unique('users', 'username')->ignore($user->getKey())],
             'phone' => ['nullable', 'string', 'max:30'],
             'role' => ['required', 'string', Rule::in($assignableRoles)],
+            'staff_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                Rule::exists('staff', 'id')->where('institution_id', $institution->getKey()),
+            ],
         ]);
         $roleChanged = $this->currentRole($user) !== $validated['role'];
-        $user->update([
-            'name' => $validated['name'],
-            'email' => strtolower($validated['email']),
-            'username' => $validated['username'] ?? $user->username,
-            'phone' => $validated['phone'] ?? null,
-        ]);
 
-        if ($roleChanged) {
-            $this->clearRoles($user);
-            $this->assignRole($user, $institution, $validated['role']);
-        }
+        DB::transaction(function () use ($user, $validated, $roleChanged, $institution): void {
+            $user->update([
+                'name' => $validated['name'],
+                'email' => strtolower($validated['email']),
+                'username' => $validated['username'] ?? $user->username,
+                'phone' => $validated['phone'] ?? null,
+            ]);
 
-        return response()->json(['data' => $this->payload($user->unsetRelation('institution'))]);
+            if ($roleChanged) {
+                $this->clearRoles($user);
+                $this->assignRole($user, $institution, $validated['role']);
+            }
+
+            if (array_key_exists('staff_id', $validated)) {
+                $this->syncStaffAccount($user, $institution, $validated['staff_id']);
+            }
+        });
+
+        return response()->json(['data' => $this->payload($user->unsetRelation('institution')->load('staff.department'))]);
     }
 
     public function updateStatusForInstitution(Request $request, User $user, InstitutionContext $context): JsonResponse
@@ -380,6 +436,8 @@ class InstitutionUserController extends Controller
             'is_active' => $user->is_active,
             'role' => $user->role ?? null,
             'roles' => $user->role_names ?? [],
+            'staff_id' => $user->staff?->getKey(),
+            'department' => $user->staff?->department?->name,
             'institution' => $user->institution === null ? null : [
                 'id' => $user->institution->getKey(),
                 'name' => $user->institution->name,
@@ -387,6 +445,35 @@ class InstitutionUserController extends Controller
             ],
             'created_at' => $user->created_at,
         ];
+    }
+
+    private function syncStaffAccount(User $user, Institution $institution, ?int $staffId): void
+    {
+        $staff = $staffId === null
+            ? null
+            : Staff::query()
+                ->where('institution_id', $institution->getKey())
+                ->findOrFail($staffId);
+
+        if ($staff !== null && $staff->user_id !== null && (int) $staff->user_id !== (int) $user->getKey()) {
+            throw ValidationException::withMessages([
+                'staff_id' => 'This staff profile is already linked to an account.',
+            ]);
+        }
+
+        $previousStaff = Staff::query()
+            ->where('institution_id', $institution->getKey())
+            ->where('user_id', $user->getKey());
+
+        if ($staff !== null) {
+            $previousStaff->whereKeyNot($staff->getKey());
+        }
+
+        $previousStaff->update(['user_id' => null]);
+
+        if ($staff !== null) {
+            $staff->update(['user_id' => $user->getKey()]);
+        }
     }
 
     private function username(string $email): string

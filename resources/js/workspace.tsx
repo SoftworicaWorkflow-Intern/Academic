@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Bar,
@@ -9,6 +9,7 @@ import {
     YAxis,
 } from 'recharts';
 import {
+    Activity,
     BookOpen,
     BookOpenCheck,
     Building2,
@@ -24,9 +25,7 @@ import {
     GraduationCap,
     ImagePlus,
     KeyRound,
-    Layers3,
     LayoutDashboard,
-    NotebookTabs,
     PanelLeftClose,
     PanelLeftOpen,
     Receipt,
@@ -96,6 +95,8 @@ const platformNav: NavGroup[] = [
 
 const institutionNav: NavItem[] = [
     { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
+    { label: 'Staff', to: '/staff', icon: UserRound, any: ['staff.view', 'staff.manage'] },
+    { label: 'Staff Activity', to: '/staff-activity', icon: Activity, permission: 'staff.activity.view' },
     { label: 'Teacher', to: '/teachers', icon: UserRound, any: ['teachers.view', 'teachers.manage'] },
     { label: 'Student', to: '/students', icon: GraduationCap, any: ['students.view', 'students.manage'] },
     { label: 'Marks', to: '/marks', icon: ClipboardList, any: ['marks.view', 'marks.enter', 'marks.manage'] },
@@ -162,6 +163,8 @@ function InstitutionPageAccess({ children }: { children: ReactNode }) {
         allowed = hasAny(['students.view', 'students.manage']);
     } else if (path.startsWith('/teachers')) {
         allowed = hasAny(['teachers.view', 'teachers.manage']);
+    } else if (path.startsWith('/staff-activity')) {
+        allowed = permissions.includes('staff.activity.view');
     } else if (path.startsWith('/staff')) {
         allowed = hasAny(['staff.view', 'staff.manage']);
     } else if (['/academics', '/academic-sessions', '/classes', '/sections', '/subjects', '/timetable'].some((route) => path.startsWith(route))) {
@@ -1148,7 +1151,6 @@ export function TeachersPage() {
                 <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
                     <input name="first_name" required placeholder="First name" className={inputClass} />
                     <input name="last_name" required placeholder="Last name" className={inputClass} />
-                    <input name="employee_code" required placeholder="Employee code" className={inputClass} />
                     <input name="department" placeholder="Department" className={inputClass} />
                     <button className="h-11 rounded-xl bg-blue-700 text-sm font-semibold text-white">Add teacher</button>
                 </form>
@@ -1240,82 +1242,362 @@ export function AcademicsPage() {
 
 interface AttendanceRow {
     id: number;
+    student_id: number;
     attended_on: string;
     status: string;
-    student?: { first_name: string; last_name: string; admission_number: string } | null;
+    student?: {
+        first_name: string;
+        last_name: string;
+        admission_number: string;
+        school_class?: { name: string } | null;
+        section?: { name: string } | null;
+    } | null;
 }
 
+interface AttendanceClassSummary {
+    id: number;
+    name: string;
+    students_total: number;
+    marked_total: number;
+    present: number;
+    absent: number;
+    late: number;
+    unmarked: number;
+}
+
+type AttendanceStatus = 'present' | 'absent' | 'late';
+
+interface AttendanceRosterStudent {
+    id: number;
+    first_name: string;
+    last_name: string;
+    admission_number: string;
+    attendance_status: AttendanceStatus | null;
+}
+
+interface AttendanceClassOption {
+    id: number;
+    name: string;
+    sections: Array<{ id: number; name: string }>;
+}
+
+const attendanceStatusOptions: Array<{ value: AttendanceStatus; label: string; selectedClass: string }> = [
+    { value: 'present', label: 'Present', selectedClass: 'bg-emerald-600 text-white shadow-sm' },
+    { value: 'absent', label: 'Absent', selectedClass: 'bg-rose-600 text-white shadow-sm' },
+    { value: 'late', label: 'Late', selectedClass: 'bg-amber-500 text-white shadow-sm' },
+];
+
 export function AttendancePage() {
-    const [students, setStudents] = useState<StudentRow[]>([]);
     const [records, setRecords] = useState<AttendanceRow[]>([]);
+    const [classSummaries, setClassSummaries] = useState<AttendanceClassSummary[]>([]);
+    const [classOptions, setClassOptions] = useState<AttendanceClassOption[]>([]);
+    const [roster, setRoster] = useState<AttendanceRosterStudent[]>([]);
+    const [attendanceStatuses, setAttendanceStatuses] = useState<Record<number, AttendanceStatus>>({});
+    const [selectedClassId, setSelectedClassId] = useState('');
+    const [selectedSectionId, setSelectedSectionId] = useState('');
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [isRosterLoading, setIsRosterLoading] = useState(false);
+    const [isSavingAttendance, setIsSavingAttendance] = useState(false);
+    const attendanceRequestId = useRef(0);
     const canManageAttendance = getWorkspaceUser()?.permissions.includes('attendance.manage') ?? false;
+    const [attendanceDate, setAttendanceDate] = useState(() => {
+        const now = new Date();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+
+        return `${now.getFullYear()}-${month}-${day}`;
+    });
 
     function loadRecords() {
-        api.get<{ data: AttendanceRow[] }>('/api/institution/attendance')
-            .then(({ data }) => setRecords(data.data ?? []))
-            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load attendance.')));
+        const requestId = ++attendanceRequestId.current;
+        setError(null);
+        setRoster([]);
+        setAttendanceStatuses({});
+        setIsRosterLoading(selectedClassId !== '');
+
+        api.get<{
+            data: AttendanceRow[];
+            class_summaries: AttendanceClassSummary[];
+            class_options: AttendanceClassOption[];
+            roster: AttendanceRosterStudent[];
+        }>('/api/institution/attendance', {
+            params: {
+                date: attendanceDate,
+                school_class_id: selectedClassId || undefined,
+                section_id: selectedSectionId || undefined,
+            },
+        })
+            .then(({ data }) => {
+                if (attendanceRequestId.current !== requestId) {
+                    return;
+                }
+
+                setRecords(data.data ?? []);
+                setClassSummaries(data.class_summaries ?? []);
+                setClassOptions(data.class_options ?? []);
+                const nextRoster = data.roster ?? [];
+                const nextStatuses: Record<number, AttendanceStatus> = {};
+                nextRoster.forEach((student) => {
+                    nextStatuses[student.id] = student.attendance_status ?? 'present';
+                });
+                setRoster(nextRoster);
+                setAttendanceStatuses(nextStatuses);
+            })
+            .catch((reason: unknown) => {
+                if (attendanceRequestId.current === requestId) {
+                    setError(getErrorMessage(reason, 'Unable to load attendance.'));
+                }
+            })
+            .finally(() => {
+                if (attendanceRequestId.current === requestId) {
+                    setIsRosterLoading(false);
+                }
+            });
     }
 
     useEffect(() => {
-        api.get<{ data: StudentRow[] }>('/api/institution/students?per_page=100')
-            .then(({ data }) => setStudents(data.data ?? []))
-            .catch((reason: unknown) => setError(getErrorMessage(reason, 'Unable to load students.')));
         loadRecords();
-    }, []);
+    }, [attendanceDate, selectedClassId, selectedSectionId]);
 
-    async function submit(event: FormEvent<HTMLFormElement>) {
+    async function submitBulkAttendance(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setError(null);
-        const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
+        setMessage(null);
+        if (!selectedClassId || roster.length === 0) {
+            setError('Select a class with active students before saving attendance.');
+            return;
+        }
+
+        setIsSavingAttendance(true);
         try {
-            await api.post('/api/institution/attendance', { ...payload, student_id: Number(payload.student_id) });
-            setMessage('Attendance saved.');
+            await api.post('/api/institution/attendance/bulk', {
+                school_class_id: Number(selectedClassId),
+                section_id: selectedSectionId ? Number(selectedSectionId) : null,
+                attended_on: attendanceDate,
+                records: roster.map((student) => ({
+                    student_id: student.id,
+                    status: attendanceStatuses[student.id] ?? 'present',
+                })),
+            });
+            setMessage(`Attendance saved for ${roster.length} students.`);
             loadRecords();
         } catch (reason: unknown) {
-            setMessage(null);
             setError(getErrorMessage(reason, 'Unable to save attendance.'));
+        } finally {
+            setIsSavingAttendance(false);
         }
     }
 
+    function setAllStudentsPresent() {
+        const allPresent: Record<number, AttendanceStatus> = {};
+        roster.forEach((student) => {
+            allPresent[student.id] = 'present';
+        });
+        setAttendanceStatuses(allPresent);
+    }
+
+    const statusTotals = roster.reduce<Record<AttendanceStatus, number>>((totals, student) => {
+        totals[attendanceStatuses[student.id] ?? 'present'] += 1;
+
+        return totals;
+    }, { present: 0, absent: 0, late: 0 });
+
+    const sortedRecords = [...records].sort((first, second) => {
+        const firstClass = first.student?.school_class?.name ?? 'Unassigned class';
+        const secondClass = second.student?.school_class?.name ?? 'Unassigned class';
+        const classOrder = firstClass.localeCompare(secondClass);
+
+        if (classOrder !== 0) {
+            return classOrder;
+        }
+
+        const firstSection = first.student?.section?.name ?? '';
+        const secondSection = second.student?.section?.name ?? '';
+        const sectionOrder = firstSection.localeCompare(secondSection);
+
+        if (sectionOrder !== 0) {
+            return sectionOrder;
+        }
+
+        return `${first.student?.first_name ?? ''} ${first.student?.last_name ?? ''}`
+            .localeCompare(`${second.student?.first_name ?? ''} ${second.student?.last_name ?? ''}`);
+    });
+
     return (
         <>
-            <PageTitle title="Student attendance" detail="One record per student per day. Saving again updates that day." />
+            <PageTitle title="Student attendance" detail="Choose a class and mark the whole roster for the selected date." />
             {message && <p className="mb-3 text-sm text-emerald-700">{message}</p>}
             {error && <p className="mb-3 text-sm text-rose-700">{error}</p>}
+            <div className="mb-3 grid gap-3 sm:grid-cols-3">
+                <label className="text-sm font-medium text-slate-700">
+                    Attendance date
+                    <input
+                        type="date"
+                        value={attendanceDate}
+                        onChange={(event) => {
+                            if (event.target.value) {
+                                setAttendanceDate(event.target.value);
+                            }
+                        }}
+                        className={`${inputClass} mt-1`}
+                    />
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                    Class
+                    <select
+                        value={selectedClassId}
+                        onChange={(event) => {
+                            setSelectedClassId(event.target.value);
+                            setSelectedSectionId('');
+                        }}
+                        className={`${inputClass} mt-1`}
+                    >
+                        <option value="">All classes</option>
+                        {classOptions.map((schoolClass) => (
+                            <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>
+                        ))}
+                    </select>
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                    Section
+                    <select
+                        value={selectedSectionId}
+                        onChange={(event) => setSelectedSectionId(event.target.value)}
+                        disabled={!selectedClassId}
+                        className={`${inputClass} mt-1 disabled:cursor-not-allowed disabled:bg-slate-100`}
+                    >
+                        <option value="">All sections</option>
+                        {classOptions
+                            .find((schoolClass) => String(schoolClass.id) === selectedClassId)
+                            ?.sections.map((section) => (
+                                <option key={section.id} value={section.id}>{section.name}</option>
+                            ))}
+                    </select>
+                </label>
+            </div>
             {canManageAttendance && <Panel>
-                <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
-                    <select name="student_id" required className={inputClass}>
-                        <option value="">Student</option>
-                        {students.map((student) => <option key={student.id} value={student.id}>{student.first_name} {student.last_name}</option>)}
-                    </select>
-                    <input name="attended_on" type="date" required className={inputClass} />
-                    <select name="status" className={inputClass} defaultValue="present">
-                        <option value="present">Present</option>
-                        <option value="absent">Absent</option>
-                        <option value="late">Late</option>
-                    </select>
-                    <button className="h-11 rounded-xl bg-blue-700 text-sm font-semibold text-white">Save</button>
-                </form>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                        <h2 className="font-semibold text-slate-900">Mark class attendance</h2>
+                        <p className="mt-1 text-sm text-slate-500">
+                            Students without saved attendance start as Present. Change absent or late students before saving.
+                        </p>
+                    </div>
+                    {roster.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={setAllStudentsPresent}
+                            disabled={isRosterLoading || isSavingAttendance}
+                            className="h-10 shrink-0 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                            Mark all present
+                        </button>
+                    )}
+                </div>
+                {!selectedClassId && <p className="mt-4 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-800">Choose a class above to load its student roster.</p>}
+                {selectedClassId && isRosterLoading && <p className="mt-4 text-sm text-slate-500">Loading students…</p>}
+                {selectedClassId && !isRosterLoading && roster.length === 0 && <p className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">No active students are assigned to this class and section.</p>}
+                {roster.length > 0 && !isRosterLoading && (
+                    <form onSubmit={submitBulkAttendance} className="mt-4">
+                        <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium">
+                            <span className="text-emerald-700">Present {statusTotals.present}</span>
+                            <span className="text-rose-700">Absent {statusTotals.absent}</span>
+                            <span className="text-amber-700">Late {statusTotals.late}</span>
+                        </div>
+                        <div className="overflow-x-auto rounded-xl border border-slate-200">
+                            <table className="w-full min-w-[560px] text-left text-sm">
+                                <thead className="bg-slate-50 text-slate-500">
+                                    <tr>
+                                        <th className="px-4 py-3 font-medium">Student</th>
+                                        <th className="px-4 py-3 font-medium">Admission number</th>
+                                        <th className="px-4 py-3 font-medium">Attendance</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {roster.map((student) => (
+                                        <tr key={student.id} className="border-t border-slate-100">
+                                            <td className="px-4 py-3 font-medium text-slate-900">{student.first_name} {student.last_name}</td>
+                                            <td className="px-4 py-3 text-slate-600">{student.admission_number}</td>
+                                            <td className="px-4 py-3">
+                                                <div className="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label={`${student.first_name} ${student.last_name} attendance status`}>
+                                                    {attendanceStatusOptions.map((option) => {
+                                                        const isSelected = attendanceStatuses[student.id] === option.value;
+
+                                                        return (
+                                                            <button
+                                                                key={option.value}
+                                                                type="button"
+                                                                aria-pressed={isSelected}
+                                                                disabled={isSavingAttendance}
+                                                                onClick={() => setAttendanceStatuses((current) => ({ ...current, [student.id]: option.value }))}
+                                                                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${isSelected ? option.selectedClass : 'text-slate-600 hover:bg-white'}`}
+                                                            >
+                                                                {option.label}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="mt-4 flex justify-end">
+                            <button
+                                type="submit"
+                                disabled={isSavingAttendance || isRosterLoading}
+                                className="h-11 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                                {isSavingAttendance ? 'Saving…' : `Save attendance for ${roster.length} students`}
+                            </button>
+                        </div>
+                    </form>
+                )}
             </Panel>}
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                <h2 className="px-4 pt-4 text-base font-semibold text-slate-900">Class-wise attendance</h2>
+                <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-slate-500">
+                        <tr>
+                            {['Class', 'Students', 'Present', 'Absent', 'Late', 'Not marked'].map((heading) => <th key={heading} className="px-4 py-3 font-medium">{heading}</th>)}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {classSummaries.map((summary) => (
+                            <tr key={summary.id} className="border-t border-slate-100">
+                                <td className="px-4 py-3 font-medium text-slate-900">{summary.name}</td>
+                                <td className="px-4 py-3">{summary.students_total}</td>
+                                <td className="px-4 py-3">{summary.present}</td>
+                                <td className="px-4 py-3">{summary.absent}</td>
+                                <td className="px-4 py-3">{summary.late}</td>
+                                <td className="px-4 py-3">{summary.unmarked}</td>
+                            </tr>
+                        ))}
+                        {classSummaries.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No classes found.</td></tr>}
+                    </tbody>
+                </table>
+            </div>
             <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
                 <table className="w-full text-left text-sm">
                     <thead className="bg-slate-50 text-slate-500">
                         <tr>
-                            {['Student', 'Admission number', 'Date', 'Status'].map((heading) => <th key={heading} className="px-4 py-3 font-medium">{heading}</th>)}
+                            {['Class', 'Section', 'Student', 'Admission number', 'Date', 'Status'].map((heading) => <th key={heading} className="px-4 py-3 font-medium">{heading}</th>)}
                         </tr>
                     </thead>
                     <tbody>
-                        {records.map((record) => (
+                        {sortedRecords.map((record) => (
                             <tr key={record.id} className="border-t border-slate-100">
+                                <td className="px-4 py-3">{record.student?.school_class?.name ?? '—'}</td>
+                                <td className="px-4 py-3">{record.student?.section?.name ?? '—'}</td>
                                 <td className="px-4 py-3">{record.student ? `${record.student.first_name} ${record.student.last_name}` : '—'}</td>
                                 <td className="px-4 py-3">{record.student?.admission_number ?? '—'}</td>
                                 <td className="px-4 py-3">{record.attended_on?.slice(0, 10)}</td>
                                 <td className="px-4 py-3 capitalize">{record.status}</td>
                             </tr>
                         ))}
-                        {records.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">No attendance saved yet.</td></tr>}
+                        {records.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No attendance saved yet.</td></tr>}
                     </tbody>
                 </table>
             </div>
@@ -3029,6 +3311,19 @@ interface InstitutionManagedUser {
     phone: string | null;
     is_active: boolean;
     role: string | null;
+    staff: {
+        id: number;
+        employee_id: string;
+        department: string | null;
+    } | null;
+}
+
+interface StaffAccountOption {
+    id: number;
+    user_id: number | null;
+    employee_id: string;
+    name: string;
+    department: string | null;
 }
 
 interface InstitutionRole {
@@ -3042,6 +3337,8 @@ export function InstitutionUsersPage() {
     const [users, setUsers] = useState<InstitutionManagedUser[]>([]);
     const [roles, setRoles] = useState<InstitutionRole[]>([]);
     const [roleSelections, setRoleSelections] = useState<Record<number, string>>({});
+    const [staffProfiles, setStaffProfiles] = useState<StaffAccountOption[]>([]);
+    const [staffSelections, setStaffSelections] = useState<Record<number, string>>({});
     const [resettingUser, setResettingUser] = useState<number | null>(null);
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -3054,9 +3351,14 @@ export function InstitutionUsersPage() {
                 api.get<{ data: InstitutionManagedUser[] }>('/api/institution/users'),
                 api.get<{ data: InstitutionRole[] }>('/api/institution/roles'),
             ]);
+            const staffResponse = canManageUsers
+                ? await api.get<{ data: StaffAccountOption[] }>('/api/institution/users/staff-options')
+                : null;
             setUsers(usersResponse.data.data);
             setRoles(rolesResponse.data.data);
+            setStaffProfiles(staffResponse?.data.data ?? []);
             setRoleSelections(Object.fromEntries(usersResponse.data.data.map((user) => [user.id, user.role ?? ''])));
+            setStaffSelections(Object.fromEntries(usersResponse.data.data.map((user) => [user.id, user.staff ? String(user.staff.id) : ''])));
             setError(null);
         } catch (reason: unknown) {
             setError(getErrorMessage(reason, 'Unable to load institution users and roles.'));
@@ -3086,9 +3388,10 @@ export function InstitutionUsersPage() {
         }
     }
 
-    async function saveRole(user: InstitutionManagedUser) {
+    async function saveAccountAssignment(user: InstitutionManagedUser) {
         const role = roleSelections[user.id];
-        if (!role || role === user.role) {
+        const staffId = staffSelections[user.id] ?? '';
+        if (!role || (role === user.role && staffId === String(user.staff?.id ?? ''))) {
             return;
         }
 
@@ -3099,8 +3402,9 @@ export function InstitutionUsersPage() {
                 username: user.username,
                 phone: user.phone,
                 role,
+                staff_id: staffId === '' ? null : Number(staffId),
             });
-            setMessage(`Role updated for ${user.name}.`);
+            setMessage(`Account assignment updated for ${user.name}.`);
             setError(null);
             await load();
         } catch (reason: unknown) {
@@ -3155,6 +3459,10 @@ export function InstitutionUsersPage() {
                     <select name="role" required defaultValue="accountant" disabled={loading} className={inputClass}>
                         {roles.filter((role) => role.name !== 'institution-owner').map((role) => <option key={role.id} value={role.name}>{formatStatus(role.name)}</option>)}
                     </select>
+                    <select name="staff_id" defaultValue="" disabled={loading} className={inputClass}>
+                        <option value="">No staff profile linked</option>
+                        {staffProfiles.filter((staff) => staff.user_id === null).map((staff) => <option key={staff.id} value={staff.id}>{staff.name} · {staff.department ?? staff.employee_id}</option>)}
+                    </select>
                     <button disabled={loading} className="h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-60">Create user</button>
                 </form>
             </Panel>}
@@ -3162,10 +3470,10 @@ export function InstitutionUsersPage() {
                 <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
                         <thead className="text-slate-500">
-                            <tr>{['Name', 'Email', 'Username', 'Role', 'Status', 'Actions'].map((heading) => <th key={heading} className="px-3 py-2 font-medium">{heading}</th>)}</tr>
+                            <tr>{['Name', 'Email', 'Username', 'Role', 'Department / staff profile', 'Status', 'Actions'].map((heading) => <th key={heading} className="px-3 py-2 font-medium">{heading}</th>)}</tr>
                         </thead>
                         <tbody>
-                            {loading && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-500">Loading user accounts…</td></tr>}
+                            {loading && <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-500">Loading user accounts…</td></tr>}
                             {!loading && users.map((user) => (
                                 <tr key={user.id} className="border-t border-slate-100">
                                     <td className="px-3 py-3 font-medium">{user.name}</td>
@@ -3177,7 +3485,23 @@ export function InstitutionUsersPage() {
                                                 <select value={roleSelections[user.id] ?? ''} onChange={(event) => setRoleSelections({ ...roleSelections, [user.id]: event.target.value })} className="h-9 rounded-lg border border-slate-200 px-2">
                                                     {roles.filter((role) => role.name !== 'institution-owner').map((role) => <option key={role.id} value={role.name}>{formatStatus(role.name)}</option>)}
                                                 </select>
-                                                <button type="button" onClick={() => saveRole(user)} className="rounded-lg border border-slate-200 px-2 text-xs hover:bg-slate-50">Save</button>
+                                                <button type="button" onClick={() => saveAccountAssignment(user)} className="rounded-lg border border-slate-200 px-2 text-xs hover:bg-slate-50">Save</button>
+                                            </div>
+                                        )}
+                                    </td>
+                                    <td className="px-3 py-3">
+                                        {!canManageUsers || user.role === 'institution-owner' ? (user.staff?.department ?? '—') : (
+                                            <div className="flex gap-2">
+                                                <select
+                                                    aria-label={`Staff profile for ${user.name}`}
+                                                    value={staffSelections[user.id] ?? ''}
+                                                    onChange={(event) => setStaffSelections({ ...staffSelections, [user.id]: event.target.value })}
+                                                    className="h-9 min-w-40 rounded-lg border border-slate-200 px-2"
+                                                >
+                                                    <option value="">No profile linked</option>
+                                                    {staffProfiles.filter((staff) => staff.user_id === null || staff.user_id === user.id).map((staff) => <option key={staff.id} value={staff.id}>{staff.name} · {staff.department ?? staff.employee_id}</option>)}
+                                                </select>
+                                                <button type="button" onClick={() => saveAccountAssignment(user)} className="rounded-lg border border-slate-200 px-2 text-xs hover:bg-slate-50">Save</button>
                                             </div>
                                         )}
                                     </td>
@@ -3192,7 +3516,7 @@ export function InstitutionUsersPage() {
                                     </td>
                                 </tr>
                             ))}
-                            {!loading && users.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-500">No user accounts found.</td></tr>}
+                            {!loading && users.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-500">No user accounts found.</td></tr>}
                         </tbody>
                     </table>
                 </div>

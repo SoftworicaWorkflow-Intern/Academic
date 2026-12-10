@@ -23,6 +23,7 @@ use App\Services\InstitutionContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -188,10 +189,11 @@ class WorkspaceController extends Controller
         return response()->json(Teacher::query()->latest()->paginate(15));
     }
 
-    public function storeTeacher(Request $request): JsonResponse
+    public function storeTeacher(Request $request, InstitutionContext $context): JsonResponse
     {
+        $institutionId = $context->id();
         $validated = $request->validate([
-            'employee_code' => ['required', 'string', 'max:50'],
+            'employee_code' => ['nullable', 'string', 'max:50', Rule::unique('teachers', 'employee_code')->where('institution_id', $institutionId)],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'email' => ['nullable', 'email'],
@@ -200,7 +202,18 @@ class WorkspaceController extends Controller
             'qualification' => ['nullable', 'string', 'max:255'],
         ]);
 
+        $validated['employee_code'] ??= $this->nextTeacherEmployeeCode();
+
         return response()->json(['data' => Teacher::query()->create($validated)], 201);
+    }
+
+    private function nextTeacherEmployeeCode(): string
+    {
+        do {
+            $code = 'TCH-'.Str::upper(Str::random(8));
+        } while (Teacher::query()->where('employee_code', $code)->exists());
+
+        return $code;
     }
 
     public function sessions(): JsonResponse
@@ -286,13 +299,123 @@ class WorkspaceController extends Controller
 
     public function attendance(Request $request): JsonResponse
     {
+        $institutionId = app(InstitutionContext::class)->id();
+        $validated = $request->validate([
+            'date' => ['nullable', 'date'],
+            'school_class_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('school_classes', 'id')->where('institution_id', $institutionId),
+            ],
+            'section_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('sections', 'id')->where(fn ($query) => $query
+                    ->where('institution_id', $institutionId)
+                    ->where('school_class_id', $request->input('school_class_id'))),
+            ],
+        ]);
+        $date = $validated['date'] ?? null;
+        $schoolClassId = $validated['school_class_id'] ?? null;
+        $sectionId = $validated['section_id'] ?? null;
+        $summaryDate = $date ?? today()->toDateString();
+
         $records = AttendanceRecord::query()
-            ->with('student:id,first_name,last_name,admission_number')
-            ->when($request->filled('date'), fn ($query) => $query->whereDate('attended_on', $request->string('date')))
+            ->with([
+                'student:id,first_name,last_name,admission_number,school_class_id,section_id',
+                'student.schoolClass:id,name',
+                'student.section:id,name',
+            ])
+            ->when($date !== null, fn ($query) => $query->whereDate('attended_on', $date))
+            ->when($schoolClassId !== null || $sectionId !== null, fn ($query) => $query->whereHas(
+                'student',
+                fn ($studentQuery) => $studentQuery
+                    ->when($schoolClassId !== null, fn ($studentQuery) => $studentQuery->where('school_class_id', $schoolClassId))
+                    ->when($sectionId !== null, fn ($studentQuery) => $studentQuery->where('section_id', $sectionId)),
+            ))
             ->latest('attended_on')
             ->paginate(30);
 
-        return response()->json($records);
+        $classSummaries = SchoolClass::query()
+            ->when($schoolClassId !== null, fn ($query) => $query->whereKey($schoolClassId))
+            ->leftJoin('students', function ($join) use ($sectionId): void {
+                $join->on('students.school_class_id', '=', 'school_classes.id')
+                    ->whereColumn('students.institution_id', 'school_classes.institution_id')
+                    ->where('students.status', 'active')
+                    ->whereNull('students.deleted_at');
+                if ($sectionId !== null) {
+                    $join->where('students.section_id', $sectionId);
+                }
+            })
+            ->leftJoin('attendance_records', function ($join) use ($summaryDate): void {
+                $join->on('attendance_records.student_id', '=', 'students.id')
+                    ->whereColumn('attendance_records.institution_id', 'school_classes.institution_id')
+                    ->whereDate('attendance_records.attended_on', $summaryDate);
+            })
+            ->select('school_classes.id', 'school_classes.name')
+            ->selectRaw('COUNT(DISTINCT students.id) as students_total')
+            ->selectRaw('COUNT(attendance_records.id) as marked_total')
+            ->selectRaw("SUM(CASE WHEN attendance_records.status = 'present' THEN 1 ELSE 0 END) as present")
+            ->selectRaw("SUM(CASE WHEN attendance_records.status = 'absent' THEN 1 ELSE 0 END) as absent")
+            ->selectRaw("SUM(CASE WHEN attendance_records.status = 'late' THEN 1 ELSE 0 END) as late")
+            ->groupBy('school_classes.id', 'school_classes.name')
+            ->orderBy('school_classes.name')
+            ->get()
+            ->map(fn ($class): array => [
+                'id' => (int) $class->id,
+                'name' => $class->name,
+                'students_total' => (int) $class->students_total,
+                'marked_total' => (int) $class->marked_total,
+                'present' => (int) $class->present,
+                'absent' => (int) $class->absent,
+                'late' => (int) $class->late,
+                'unmarked' => max(0, (int) $class->students_total - (int) $class->marked_total),
+            ])
+            ->all();
+
+        $classOptions = SchoolClass::query()
+            ->with(['sections' => fn ($query) => $query->select('id', 'school_class_id', 'name')->orderBy('name')])
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn (SchoolClass $schoolClass): array => [
+                'id' => (int) $schoolClass->id,
+                'name' => $schoolClass->name,
+                'sections' => $schoolClass->sections
+                    ->map(fn (Section $section): array => [
+                        'id' => (int) $section->id,
+                        'name' => $section->name,
+                    ])
+                    ->all(),
+            ])
+            ->all();
+
+        $roster = $schoolClassId === null
+            ? []
+            : Student::query()
+                ->where('school_class_id', $schoolClassId)
+                ->where('status', 'active')
+                ->when($sectionId !== null, fn ($query) => $query->where('section_id', $sectionId))
+                ->with(['attendanceRecords' => fn ($query) => $query
+                    ->whereDate('attended_on', $summaryDate)
+                    ->select('id', 'student_id', 'status')])
+                ->orderBy('last_name')
+                ->orderBy('first_name')
+                ->get(['id', 'first_name', 'last_name', 'admission_number', 'school_class_id', 'section_id'])
+                ->map(fn (Student $student): array => [
+                    'id' => (int) $student->id,
+                    'first_name' => $student->first_name,
+                    'last_name' => $student->last_name,
+                    'admission_number' => $student->admission_number,
+                    'attendance_status' => $student->attendanceRecords->first()?->status,
+                ])
+                ->all();
+
+        $response = $records->toArray();
+        $response['class_summaries'] = $classSummaries;
+        $response['class_options'] = $classOptions;
+        $response['roster'] = $roster;
+
+        return response()->json($response);
     }
 
     public function storeAttendance(Request $request): JsonResponse
@@ -314,6 +437,53 @@ class WorkspaceController extends Controller
         );
 
         return response()->json(['data' => $record->load('student:id,first_name,last_name,admission_number')]);
+    }
+
+    public function storeBulkAttendance(Request $request): JsonResponse
+    {
+        $institutionId = app(InstitutionContext::class)->id();
+        $schoolClassId = $request->input('school_class_id');
+        $sectionId = $request->input('section_id');
+
+        $validated = $request->validate([
+            'attended_on' => ['required', 'date'],
+            'school_class_id' => [
+                'required',
+                'integer',
+                Rule::exists('school_classes', 'id')->where('institution_id', $institutionId),
+            ],
+            'section_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('sections', 'id')->where(fn ($query) => $query
+                    ->where('institution_id', $institutionId)
+                    ->where('school_class_id', $schoolClassId)),
+            ],
+            'records' => ['required', 'array', 'min:1'],
+            'records.*.student_id' => [
+                'required',
+                'integer',
+                'distinct:strict',
+                Rule::exists('students', 'id')->where(function ($query) use ($institutionId, $schoolClassId, $sectionId): void {
+                    $query->where('institution_id', $institutionId)
+                        ->where('school_class_id', $schoolClassId)
+                        ->where('status', 'active')
+                        ->whereNull('deleted_at')
+                        ->when($sectionId !== null, fn ($studentQuery) => $studentQuery->where('section_id', $sectionId));
+                }),
+            ],
+            'records.*.status' => ['required', Rule::in(['present', 'absent', 'late'])],
+        ]);
+
+        $records = array_map(fn (array $recordData): array => [
+            'institution_id' => $institutionId,
+            'student_id' => $recordData['student_id'],
+            'attended_on' => $validated['attended_on'],
+            'status' => $recordData['status'],
+        ], $validated['records']);
+        AttendanceRecord::query()->upsert($records, ['student_id', 'attended_on'], ['status']);
+
+        return response()->json(['data' => ['saved_count' => count($records)]]);
     }
 
     public function feeStructures(): JsonResponse
@@ -442,7 +612,7 @@ class WorkspaceController extends Controller
         $institutionId = app(InstitutionContext::class)->id();
         $users = User::query()
             ->where('institution_id', $institutionId)
-            ->with('roles:id,name')
+            ->with(['roles:id,name', 'staff:id,user_id,employee_id,department_id', 'staff.department:id,name'])
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'username', 'phone', 'is_active']);
 
@@ -455,6 +625,11 @@ class WorkspaceController extends Controller
                 'phone' => $user->phone,
                 'is_active' => $user->is_active,
                 'role' => $user->roles->first()?->name,
+                'staff' => $user->staff === null ? null : [
+                    'id' => $user->staff->getKey(),
+                    'employee_id' => $user->staff->employee_id,
+                    'department' => $user->staff->department?->name,
+                ],
             ]),
         ]);
     }

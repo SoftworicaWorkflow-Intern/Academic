@@ -25,6 +25,7 @@ import {
     Route,
     Routes,
     useNavigate,
+    useLocation,
 } from 'react-router-dom';
 import { api, getErrorMessage, type AuthUser } from './api';
 import { ExpensesPage } from './expenses-page';
@@ -60,6 +61,7 @@ import {
     publishAuth,
 } from './workspace';
 import { StaffPage } from './staff-page';
+import { StaffActivityPage } from './staff-activity-page';
 import { AcademicSessionsPage, ClassesSectionsPage, SubjectsPage, TimetablePage, ExaminationsPage, MarksResultsPage } from './academic-modules';
 import { ActivityLogsPage, InstitutionRolesPage, MaintenancePage, ModuleManagementPage, PendingPage, RecordPage, SupportCenterPage } from './records';
 import { RoleDetailsPage, RoleFormPage, RoleManagementPage } from './role-management';
@@ -140,10 +142,66 @@ function LoadingScreen() {
     );
 }
 
+function PresenceHeartbeat() {
+    const { user, setUser } = useAuth();
+    const { pathname } = useLocation();
+
+    useEffect(() => {
+        if (user?.audience !== 'institution') {
+            return;
+        }
+
+        let lastInteraction = Date.now();
+        const markActive = () => {
+            lastInteraction = Date.now();
+        };
+        const sendHeartbeat = () => {
+            if (document.visibilityState !== 'visible' || Date.now() - lastInteraction > 5 * 60 * 1000) {
+                return;
+            }
+
+            api.post('/api/institution/staff-activity/heartbeat', { page: pathname })
+                .catch((reason: unknown) => {
+                    if (axios.isAxiosError(reason) && [401, 403].includes(reason.response?.status ?? 0)) {
+                        setUser(null);
+                        return;
+                    }
+
+                    console.error('Unable to update staff presence.', reason);
+                });
+        };
+        const onVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                sendHeartbeat();
+            }
+        };
+
+        sendHeartbeat();
+        const interval = window.setInterval(sendHeartbeat, 45_000);
+        window.addEventListener('pointerdown', markActive, { passive: true });
+        window.addEventListener('keydown', markActive);
+        window.addEventListener('scroll', markActive, { passive: true });
+        window.addEventListener('touchstart', markActive, { passive: true });
+        document.addEventListener('visibilitychange', onVisibilityChange);
+
+        return () => {
+            window.clearInterval(interval);
+            window.removeEventListener('pointerdown', markActive);
+            window.removeEventListener('keydown', markActive);
+            window.removeEventListener('scroll', markActive);
+            window.removeEventListener('touchstart', markActive);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+        };
+    }, [pathname, setUser, user?.audience, user?.id]);
+
+    return null;
+}
+
 function App() {
     return (
         <BrowserRouter>
             <AuthProvider>
+                <PresenceHeartbeat />
                 <Routes>
                     <Route path="/" element={<LoginPage />} />
                     <Route
@@ -185,6 +243,7 @@ function App() {
                         <Route path="/students/create" element={<StudentsPage />} />
                         <Route path="/teachers" element={<TeachersPage />} />
                         <Route path="/staff" element={<StaffPage />} />
+                        <Route path="/staff-activity" element={<StaffActivityPage />} />
                         <Route path="/academics" element={<AcademicSessionsPage />} />
                         <Route path="/academic-sessions" element={<AcademicSessionsPage />} />
                         <Route path="/classes" element={<ClassesSectionsPage />} />

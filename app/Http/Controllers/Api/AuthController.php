@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\Institution;
 use App\Models\User;
+use App\Services\StaffActivityRecorder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,7 +14,7 @@ use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
-    public function login(LoginRequest $request): JsonResponse
+    public function login(LoginRequest $request, StaffActivityRecorder $activity): JsonResponse
     {
         $validated = $request->validated();
         $login = trim($validated['login']);
@@ -52,6 +53,8 @@ class AuthController extends Controller
             ], 403);
         }
 
+        $activity->login($request, $user, $identity['roles']);
+
         return response()->json(['user' => $identity]);
     }
 
@@ -68,8 +71,14 @@ class AuthController extends Controller
         return response()->json(['user' => $identity]);
     }
 
-    public function logout(Request $request): JsonResponse
+    public function logout(Request $request, StaffActivityRecorder $activity): JsonResponse
     {
+        $user = $request->user();
+
+        if ($user instanceof User) {
+            $activity->logout($request, $user);
+        }
+
         Auth::guard('web')->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\Staff\StaffAttendanceController;
 use App\Http\Controllers\Api\Staff\StaffController;
 use App\Http\Controllers\Api\Staff\StaffDepartmentController;
 use App\Http\Controllers\Api\Staff\StaffDesignationController;
+use App\Http\Controllers\Api\StaffActivityController;
 use App\Http\Controllers\Api\Teacher\TeacherAttendanceController;
 use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -73,7 +74,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         });
 
     Route::prefix('institution')
-        ->middleware(['institution.context', 'permission:institution.access'])
+        ->middleware(['institution.context', 'permission:institution.access', 'activity.track'])
         ->group(function (): void {
             Route::get('/dashboard', [DashboardController::class, 'institution'])->name('api.institution.dashboard');
             Route::get('/logo', [InstitutionController::class, 'institutionLogo']);
@@ -89,10 +90,18 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/users', [WorkspaceController::class, 'institutionUsers']);
             Route::get('/roles', [WorkspaceController::class, 'institutionRoles']);
             Route::middleware('permission:institution.users.manage')->group(function (): void {
+                Route::get('/users/staff-options', [InstitutionUserController::class, 'staffOptions']);
                 Route::post('/users', [InstitutionUserController::class, 'storeForInstitution']);
                 Route::patch('/users/{user}', [InstitutionUserController::class, 'updateForInstitution'])->whereNumber('user');
                 Route::patch('/users/{user}/status', [InstitutionUserController::class, 'updateStatusForInstitution'])->whereNumber('user');
                 Route::post('/users/{user}/password', [InstitutionUserController::class, 'resetPasswordForInstitution'])->whereNumber('user');
+            });
+            Route::post('/staff-activity/heartbeat', [StaffActivityController::class, 'heartbeat'])->middleware('throttle:60,1');
+            Route::middleware('permission:staff.activity.view')->group(function (): void {
+                Route::get('/staff-activity', [StaffActivityController::class, 'index']);
+                Route::get('/staff-activity/export', [StaffActivityController::class, 'export']);
+                Route::get('/staff-activity/{user}/timeline', [StaffActivityController::class, 'timeline'])->whereNumber('user');
+                Route::get('/staff-activity/{user}/photo', [StaffActivityController::class, 'photo'])->whereNumber('user');
             });
             Route::get('/accountant/dashboard', [DashboardController::class, 'accountant'])->middleware('module.permission:finance');
 
@@ -214,6 +223,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::middleware('module.permission:attendance')->group(function (): void {
                 Route::get('/attendance', [WorkspaceController::class, 'attendance']);
                 Route::post('/attendance', [WorkspaceController::class, 'storeAttendance']);
+                Route::middleware('permission:attendance.manage')->post('/attendance/bulk', [WorkspaceController::class, 'storeBulkAttendance']);
             });
 
             Route::middleware('permission:attendance.manage')->group(function (): void {

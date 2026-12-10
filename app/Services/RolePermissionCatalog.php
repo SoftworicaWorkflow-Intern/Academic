@@ -85,6 +85,7 @@ class RolePermissionCatalog
                 ['name' => 'staff.delete', 'label' => 'Delete'],
                 ['name' => 'staff.manage', 'label' => 'Manage'],
                 ['name' => 'staff.salary.view', 'label' => 'View salary details'],
+                ['name' => 'staff.activity.view', 'label' => 'View staff activity'],
             ]],
             ['name' => 'Academic Management', 'permissions' => [
                 ['name' => 'academics.view', 'label' => 'View'],

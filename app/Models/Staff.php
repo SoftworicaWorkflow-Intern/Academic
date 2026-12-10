@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'institution_id',
+    'user_id',
     'employee_id',
     'first_name',
     'middle_name',
@@ -76,6 +77,14 @@ class Staff extends Model
     public function department(): BelongsTo
     {
         return $this->belongsTo(StaffDepartment::class, 'department_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     /**
