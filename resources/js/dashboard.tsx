@@ -784,7 +784,6 @@ export function InstitutionHome() {
                                     </span>
                                     <div className="min-w-0 flex-1">
                                         <p className="text-xs font-medium text-slate-800">{t.first_name} {t.last_name}</p>
-                                        <p className="text-[10px] text-slate-400">#{t.employee_code}</p>
                                     </div>
                                     <span className="text-[10px] text-slate-400">{timeAgo(t.created_at)}</span>
                                 </div>

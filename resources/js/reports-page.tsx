@@ -196,7 +196,7 @@ const reportCategories: ReportCategory[] = [
         icon: UsersRound,
         tone: 'bg-violet-50 text-violet-700',
         reports: [
-            { id: 'teacher-details', title: 'Teacher Details Report', description: 'Contact, employee code, department, and status.', dataKind: 'teachers' },
+            { id: 'teacher-details', title: 'Teacher Details Report', description: 'Contact, department, and status.', dataKind: 'teachers' },
             { id: 'teacher-information', title: 'Teacher Information Report', description: 'Review teacher records and key details.', dataKind: 'teachers' },
             { id: 'teacher-status', title: 'Teacher Status Report', description: 'Compare active and inactive teachers.', dataKind: 'teachers' },
         ],
@@ -1071,7 +1071,7 @@ function SummaryCard({ label, value }: { label: string; value: string | number }
 
 function tableHeadings(kind: 'students' | 'teachers' | 'attendance' | 'marks'): string[] {
     if (kind === 'students') return ['Admission no.', 'Roll no.', 'Student', 'Class', 'Section', 'Admitted', 'Status'];
-    if (kind === 'teachers') return ['Employee code', 'Teacher', 'Email', 'Phone', 'Department', 'Status'];
+    if (kind === 'teachers') return ['Teacher', 'Email', 'Phone', 'Department', 'Status'];
     if (kind === 'attendance') return ['Date', 'Admission no.', 'Roll no.', 'Student', 'Class', 'Section', 'Status'];
 
     return ['Terminal', 'Exam', 'Class', 'Section', 'Roll no.', 'Student', 'Subject', 'Obtained', 'Full marks', 'Pass marks', '%', 'Grade', 'Result'];
@@ -1091,7 +1091,6 @@ function recordCells(kind: 'students' | 'teachers' | 'attendance' | 'marks', row
     }
     if (kind === 'teachers') {
         return [
-            row.employee_code ?? '—',
             `${row.first_name ?? ''} ${row.last_name ?? ''}`.trim() || '—',
             row.email ?? '—',
             row.phone ?? '—',
@@ -1141,7 +1140,6 @@ function sortOptions(kind: ReportDataKind): Array<{ value: string; label: string
     if (kind === 'teachers') {
         return [
             { value: 'first_name', label: 'Teacher name' },
-            { value: 'employee_code', label: 'Employee code' },
             { value: 'department', label: 'Department' },
             { value: 'status', label: 'Status' },
             { value: 'created_at', label: 'Added date' },

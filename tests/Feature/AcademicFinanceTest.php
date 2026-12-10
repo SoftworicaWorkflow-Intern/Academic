@@ -55,6 +55,37 @@ class AcademicFinanceTest extends TestCase
         $this->assertTrue($result['passed']);
     }
 
+    public function test_valid_payload_creates_grading_scale_and_returns_201(): void
+    {
+        $campus = $this->campus('institution-admin');
+        Sanctum::actingAs($campus['user']);
+
+        $response = $this->postJson('/api/institution/grading-scales', [
+            'name' => 'Standard Scale',
+            'is_default' => true,
+            'rules' => [
+                [
+                    'grade' => 'A',
+                    'min_percent' => 80,
+                    'max_percent' => 100,
+                    'grade_point' => 4,
+                    'remarks' => 'Excellent',
+                ],
+            ],
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.name', 'Standard Scale')
+            ->assertJsonPath('data.is_default', true)
+            ->assertJsonPath('data.rules.0.grade', 'A');
+
+        $this->assertDatabaseHas('grading_scales', [
+            'institution_id' => $campus['institution']->id,
+            'name' => 'Standard Scale',
+            'is_default' => true,
+        ]);
+    }
+
     public function test_accountant_is_redirected_to_the_finance_dashboard(): void
     {
         $campus = $this->campus('accountant');

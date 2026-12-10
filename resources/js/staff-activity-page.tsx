@@ -327,7 +327,6 @@ export function StaffActivityPage() {
                                             <div className="min-w-0">
                                                 <p className="truncate font-semibold text-slate-900">{member.name}</p>
                                                 <p className="truncate text-xs text-slate-500">{member.email}</p>
-                                                {member.staff && <p className="mt-0.5 text-[11px] text-slate-400">{member.staff.employee_id}</p>}
                                             </div>
                                         </div>
                                     </td>

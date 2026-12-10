@@ -291,7 +291,7 @@ export function StaffPage() {
                                         {staff.photo_path ? <img alt="" src={`/api/institution/staff/${staff.id}/photo`} className="size-9 rounded-full object-cover" /> : <span className="flex size-9 items-center justify-center rounded-full bg-slate-100 text-xs font-medium text-slate-600">{staff.first_name.slice(0, 1)}</span>}
                                         <div>
                                             <p className="font-medium text-slate-900">{staff.first_name} {staff.last_name}</p>
-                                            <p className="text-xs text-slate-500">{staff.employee_id}{staff.gender ? ` · ${staff.gender}` : ''}</p>
+                                            {staff.gender && <p className="text-xs text-slate-500">{staff.gender}</p>}
                                         </div>
                                     </div>
                                 </td>
@@ -448,7 +448,6 @@ function StaffForm({ staff, departments, designations, managers, onClose, onSave
                             {preview ? <img alt="Profile preview" src={preview} className="size-14 rounded-full object-cover ring-1 ring-slate-200" /> : <div className="flex size-14 items-center justify-center rounded-full bg-slate-200 text-xs font-medium text-slate-500">Photo</div>}
                             <label className="text-sm text-slate-600">Profile photo<input name="photo" type="file" accept="image/*" className="mt-1 block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5" onChange={(e) => { const f = e.target.files?.[0]; if (f) setPreview(URL.createObjectURL(f)); }} /></label>
                         </div>
-                        <Field label="Employee ID"><input name="employee_id" defaultValue={staff?.employee_id ?? ''} placeholder="Auto generated if blank" className={field} />{fieldErrors.employee_id && <p className="mt-1 text-xs text-rose-600">{fieldErrors.employee_id}</p>}</Field>
                         <Field label="Email"><input name="email" type="email" defaultValue={staff?.email ?? ''} className={field} />{fieldErrors.email && <p className="mt-1 text-xs text-rose-600">{fieldErrors.email}</p>}</Field>
                         <Field label="First Name"><input name="first_name" required defaultValue={staff?.first_name ?? ''} className={field} />{fieldErrors.first_name && <p className="mt-1 text-xs text-rose-600">{fieldErrors.first_name}</p>}</Field>
                         <Field label="Middle Name"><input name="middle_name" defaultValue={staff?.middle_name ?? ''} className={field} /></Field>
@@ -559,7 +558,7 @@ function StaffProfile({ staffId, initialTab, onClose }: { staffId: number; initi
                         {staff?.photo_path ? <img alt="" src={`/api/institution/staff/${staffId}/photo`} className="size-14 rounded-full object-cover" /> : <div className="flex size-14 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-600">{staff?.first_name?.slice(0, 1) ?? 'S'}</div>}
                         <div>
                             <h2 className="text-lg font-semibold text-slate-900">{staff ? `${staff.first_name} ${staff.middle_name ? `${staff.middle_name} ` : ''}${staff.last_name}` : 'Staff profile'}</h2>
-                            <p className="text-sm text-slate-500">{staff?.employee_id ?? '—'} · {staff?.designation?.name ?? 'No designation'} · {staff?.department?.name ?? 'No department'}</p>
+                            <p className="text-sm text-slate-500">{staff?.designation?.name ?? 'No designation'} · {staff?.department?.name ?? 'No department'}</p>
                             {staff && <span className={`mt-1 inline-flex rounded-full px-2 py-1 text-xs font-medium ${statusStyles[staff.employment_status] ?? 'bg-slate-100 text-slate-700'}`}>{formatStatus(staff.employment_status)}</span>}
                         </div>
                     </div>
@@ -571,7 +570,7 @@ function StaffProfile({ staffId, initialTab, onClose }: { staffId: number; initi
                 </div>
                 {staff && (
                     <div className="space-y-3 text-sm text-slate-700">
-                        {tab === 'Overview' && <InfoGrid items={[['Employee ID', staff.employee_id], ['Name', `${staff.first_name} ${staff.middle_name ?? ''} ${staff.last_name}`.replace(/\s+/g, ' ').trim()], ['Department', staff.department?.name], ['Designation', staff.designation?.name], ['Employment Type', formatStatus(staff.employment_type ?? '—')], ['Status', formatStatus(staff.employment_status)], ['Joining Date', staff.joining_date], ['Phone', staff.personal_phone], ['Email', staff.email]]} />}
+                        {tab === 'Overview' && <InfoGrid items={[['Name', `${staff.first_name} ${staff.middle_name ?? ''} ${staff.last_name}`.replace(/\s+/g, ' ').trim()], ['Department', staff.department?.name], ['Designation', staff.designation?.name], ['Employment Type', formatStatus(staff.employment_type ?? '—')], ['Status', formatStatus(staff.employment_status)], ['Joining Date', staff.joining_date], ['Phone', staff.personal_phone], ['Email', staff.email]]} />}
                         {tab === 'Personal Information' && <InfoGrid items={[['Gender', staff.gender], ['Date of Birth', staff.date_of_birth], ['Blood Group', staff.blood_group], ['Marital Status', staff.marital_status], ['Nationality', staff.nationality], ['Citizenship Number', staff.citizenship_number]]} />}
                         {tab === 'Contact Information' && <InfoGrid items={[['Phone', staff.personal_phone], ['Email', staff.email], ['Province', staff.province], ['District', staff.district], ['Municipality', staff.municipality], ['Ward', staff.ward], ['Permanent Address', staff.permanent_address], ['Temporary Address', staff.temporary_address], ['Emergency Contact', staff.emergency_contact_name], ['Emergency Relation', staff.emergency_contact_relation], ['Emergency Number', staff.emergency_contact_number]]} />}
                         {tab === 'Employment Details' && <InfoGrid items={[['Department', staff.department?.name], ['Designation', staff.designation?.name], ['Employment Type', formatStatus(staff.employment_type ?? '—')], ['Joining Date', staff.joining_date], ['Probation End Date', staff.probation_end_date], ['Reporting Manager', staff.reporting_manager?.name], ['Status', formatStatus(staff.employment_status)], ['Job Description', staff.job_description]]} />}
@@ -641,7 +640,7 @@ function StatusModal({ staff, onClose, onSave }: { staff: StaffRecord; onClose: 
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
             <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
                 <h3 className="text-lg font-semibold text-slate-900">Change Employment Status</h3>
-                <p className="mt-1 text-sm text-slate-500">{staff.first_name} {staff.last_name} ({staff.employee_id})</p>
+                <p className="mt-1 text-sm text-slate-500">{staff.first_name} {staff.last_name}</p>
                 <select value={status} onChange={(e) => setStatus(e.target.value)} className="mt-4 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm">
                     {['active', 'on_leave', 'suspended', 'resigned', 'terminated'].map((s) => <option key={s} value={s}>{formatStatus(s)}</option>)}
                 </select>

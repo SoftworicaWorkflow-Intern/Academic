@@ -1156,7 +1156,7 @@ export function TeachersPage() {
                 </form>
             </Panel>}
             <ul className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white px-5">
-                {rows.map((teacher) => <li key={teacher.id} className="flex justify-between py-3 text-sm"><span>{teacher.first_name} {teacher.last_name}</span><span className="text-slate-500">{teacher.employee_code}</span></li>)}
+                {rows.map((teacher) => <li key={teacher.id} className="py-3 text-sm"><span>{teacher.first_name} {teacher.last_name}</span></li>)}
             </ul>
         </>
     );
@@ -2688,11 +2688,10 @@ export function TeacherAttendancePage() {
     }
 
     function exportCSV() {
-        const headers = ['Date', 'Teacher', 'Employee ID', 'Department', 'Status', 'Check In', 'Check Out', 'Notes', 'Marked By'];
+        const headers = ['Date', 'Teacher', 'Department', 'Status', 'Check In', 'Check Out', 'Notes', 'Marked By'];
         const rows = records.map((r) => [
             r.attended_on?.slice(0, 10) ?? '',
             r.teacher ? `${r.teacher.first_name} ${r.teacher.last_name}` : '',
-            r.teacher?.employee_code ?? '',
             r.teacher?.department ?? '',
             formatStatus(r.status),
             r.check_in ?? '',
@@ -2803,7 +2802,7 @@ export function TeacherAttendancePage() {
                             <thead className="sticky top-0 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
                                 <tr>
                                     {bulkMode && <th className="px-4 py-3 font-medium w-10"><input type="checkbox" checked={selectedTeachers.size === records.length && records.length > 0} onChange={handleSelectAll} className="size-4 rounded border-slate-300 text-blue-700" /></th>}
-                                    {['Teacher', 'Employee ID', 'Department', 'Status', 'Check In', 'Check Out', 'Notes', 'Marked By', ''].map((h) => <th key={h || 'actions'} className="px-4 py-3 font-medium">{h}</th>)}
+                                    {['Teacher', 'Department', 'Status', 'Check In', 'Check Out', 'Notes', 'Marked By', ''].map((h) => <th key={h || 'actions'} className="px-4 py-3 font-medium">{h}</th>)}
                                 </tr>
                             </thead>
                             <tbody>
@@ -2820,7 +2819,6 @@ export function TeacherAttendancePage() {
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3 text-slate-700">{record.teacher?.employee_code ?? '—'}</td>
                                         <td className="px-4 py-3 text-slate-700">{record.teacher?.department ?? '—'}</td>
                                         <td className="px-4 py-3">{statusBadge(record.status)}</td>
                                         <td className="px-4 py-3 text-slate-700">{record.check_in ?? '—'}</td>
@@ -2907,7 +2905,7 @@ export function TeacherAttendancePage() {
                         <table className="w-full min-w-[900px] text-left text-sm">
                             <thead className="sticky top-0 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
                                 <tr>
-                                    {['Date', 'Teacher', 'Employee ID', 'Department', 'Status', 'Check In', 'Check Out', 'Notes', 'Marked By'].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
+                                    {['Date', 'Teacher', 'Department', 'Status', 'Check In', 'Check Out', 'Notes', 'Marked By'].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
                                 </tr>
                             </thead>
                             <tbody>
@@ -2915,7 +2913,6 @@ export function TeacherAttendancePage() {
                                     <tr key={record.id} className="border-t border-slate-100 hover:bg-slate-50/80">
                                         <td className="px-4 py-3 text-slate-700">{record.attended_on?.slice(0, 10)}</td>
                                         <td className="px-4 py-3 font-medium text-slate-900">{record.teacher ? `${record.teacher.first_name} ${record.teacher.last_name}` : '—'}</td>
-                                        <td className="px-4 py-3 text-slate-700">{record.teacher?.employee_code ?? '—'}</td>
                                         <td className="px-4 py-3 text-slate-700">{record.teacher?.department ?? '—'}</td>
                                         <td className="px-4 py-3">{statusBadge(record.status)}</td>
                                         <td className="px-4 py-3 text-slate-700">{record.check_in ?? '—'}</td>
@@ -3120,7 +3117,7 @@ function TeacherAttendanceForm({ teachers, date, record, onClose, onSaved }: {
                         <label className="block text-xs font-medium text-slate-500">Teacher <span className="text-rose-500">*</span></label>
                         <select name="teacher_id" required defaultValue={record?.teacher?.id ?? ''} disabled={!!record} className={`mt-1 h-10 w-full rounded-lg border px-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 ${record ? 'bg-slate-50' : ''}`}>
                             <option value="">Select teacher</option>
-                            {teachers.map((t) => <option key={t.id} value={t.id}>{t.first_name} {t.last_name} ({t.employee_code}){t.department ? ` · ${t.department}` : ''}</option>)}
+                            {teachers.map((t) => <option key={t.id} value={t.id}>{t.first_name} {t.last_name}{t.department ? ` · ${t.department}` : ''}</option>)}
                         </select>
                         {fieldErrors.teacher_id && <p className="mt-1 text-xs text-rose-600">{fieldErrors.teacher_id}</p>}
                     </div>
@@ -3461,7 +3458,7 @@ export function InstitutionUsersPage() {
                     </select>
                     <select name="staff_id" defaultValue="" disabled={loading} className={inputClass}>
                         <option value="">No staff profile linked</option>
-                        {staffProfiles.filter((staff) => staff.user_id === null).map((staff) => <option key={staff.id} value={staff.id}>{staff.name} · {staff.department ?? staff.employee_id}</option>)}
+                        {staffProfiles.filter((staff) => staff.user_id === null).map((staff) => <option key={staff.id} value={staff.id}>{staff.name}{staff.department ? ` · ${staff.department}` : ''}</option>)}
                     </select>
                     <button disabled={loading} className="h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-60">Create user</button>
                 </form>
@@ -3499,7 +3496,7 @@ export function InstitutionUsersPage() {
                                                     className="h-9 min-w-40 rounded-lg border border-slate-200 px-2"
                                                 >
                                                     <option value="">No profile linked</option>
-                                                    {staffProfiles.filter((staff) => staff.user_id === null || staff.user_id === user.id).map((staff) => <option key={staff.id} value={staff.id}>{staff.name} · {staff.department ?? staff.employee_id}</option>)}
+                                                    {staffProfiles.filter((staff) => staff.user_id === null || staff.user_id === user.id).map((staff) => <option key={staff.id} value={staff.id}>{staff.name}{staff.department ? ` · ${staff.department}` : ''}</option>)}
                                                 </select>
                                                 <button type="button" onClick={() => saveAccountAssignment(user)} className="rounded-lg border border-slate-200 px-2 text-xs hover:bg-slate-50">Save</button>
                                             </div>
